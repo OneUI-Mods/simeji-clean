@@ -129,6 +129,16 @@ final class DexPopupDiscovery {
       if (close && remove) closers.add(sig);
     }
     Signature key = Signature.of(gate);
+    return new Evidence(
+        popup.getType(),
+        key,
+        cancel,
+        one(closers, "popup closer"),
+        one(accessors, "manager accessor"),
+        callers(classes, key));
+  }
+
+  static List<Signature> callers(Collection<? extends ClassDef> classes, Signature key) {
     Set<Signature> callers = new LinkedHashSet<>();
     for (ClassDef type : classes)
       for (Method method : type.getMethods()) {
@@ -145,13 +155,7 @@ final class DexPopupDiscovery {
       }
     if (callers.isEmpty() || callers.size() > 32)
       throw new IllegalStateException("Ambiguous gate callers");
-    return new Evidence(
-        popup.getType(),
-        key,
-        cancel,
-        one(closers, "popup closer"),
-        one(accessors, "manager accessor"),
-        List.copyOf(callers));
+    return List.copyOf(callers);
   }
 
   private static Set<String> strings(Method method) {

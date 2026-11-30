@@ -8,6 +8,7 @@ import java.lang.reflect.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.Callable;
 import java.util.zip.ZipFile;
 import org.jf.dexlib2.*;
 import org.jf.dexlib2.iface.ClassDef;
@@ -23,26 +24,42 @@ final class PopupDiscovery {
       int cancel,
       List<Executable> callers) {}
 
-  static Profile load(Context context, ClassLoader loader, ApplicationInfo app) throws Exception {
-    int layout =
-        context
-            .getResources()
-            .getIdentifier("layout_sug_view_container", "layout", app.packageName);
-    if (layout == 0) throw new IllegalStateException("Advertising layout unavailable");
+  record CampaignProfile(Method filter, Field trigger, List<Executable> callers) {
+    boolean isKeyboardCampaign(Object popup) throws IllegalAccessException {
+      return popup != null && filter.getDeclaringClass() == popup.getClass()
+          && trigger.getInt(popup) == CampaignPopupDiscovery.KEYBOARD;
+    }
+  }
+
+  record Bindings(Profile search, CampaignProfile campaign) {}
+
+  static Bindings load(Context context, ClassLoader loader, ApplicationInfo app) throws Exception {
+    var resources = context.getResources();
+    int searchLayout = resources.getIdentifier("layout_sug_view_container", "layout", app.packageName);
+    int campaignLayout = resources.getIdentifier("dialog_by_operate", "layout", app.packageName);
+    if (searchLayout == 0 && campaignLayout == 0)
+      throw new IllegalStateException("Popup layouts unavailable");
     List<String> apks = new ArrayList<>();
     apks.add(app.sourceDir);
     if (app.splitSourceDirs != null) apks.addAll(Arrays.asList(app.splitSourceDirs));
-    String key = key(apks, layout);
+    String key = key(apks, searchLayout, campaignLayout);
     var cache =
         context
             .createDeviceProtectedStorageContext()
             .getSharedPreferences("net.ryuya_dev.simejiclean.discovery", 0);
     if (key.equals(cache.getString("key", ""))) {
       try {
-        Profile profile = resolve(decode(new JSONObject(cache.getString("evidence", ""))), loader);
+        JSONObject evidence = new JSONObject(cache.getString("evidence", ""));
+        JSONObject search = evidence.optJSONObject("search");
+        JSONObject campaign = evidence.optJSONObject("campaign");
+        Bindings bindings = new Bindings(
+            search != null ? resolve(decode(search), loader) : null,
+            campaign != null ? resolveCampaign(decodeCampaign(campaign), loader) : null);
+        if (bindings.search() == null && bindings.campaign() == null)
+          throw new IllegalStateException("Empty popup cache");
         HookEntry.log("DISCOVERY_CACHE_HIT");
-        return profile;
-      } catch (Exception error) {
+        return bindings;
+      } catch (Exception | LinkageError error) {
         cache.edit().clear().apply();
         HookEntry.log("DISCOVERY_CACHE_REJECTED");
       }
@@ -60,23 +77,33 @@ final class PopupDiscovery {
       for (String entry : container.getDexEntryNames())
         classes.addAll(container.getEntry(entry).getDexFile().getClasses());
     }
-    var evidence = DexPopupDiscovery.find(classes, layout);
-    Profile profile = resolve(evidence, loader);
-    cache.edit().putString("key", key).putString("evidence", encode(evidence).toString()).apply();
-    HookEntry.log(
-        "DISCOVERY_FOUND popup="
-            + evidence.popup()
-            + " gate="
-            + evidence.gate().owner()
-            + "#"
-            + evidence.gate().name()
-            + " callers="
-            + profile.callers().size());
-    return profile;
+    var searchEvidence = optional("search", () -> DexPopupDiscovery.find(classes, searchLayout));
+    var campaignEvidence = optional("campaign", () -> CampaignPopupDiscovery.find(classes, campaignLayout));
+    Profile search = searchEvidence == null ? null :
+        optional("search", () -> resolve(searchEvidence, loader));
+    CampaignProfile campaign = campaignEvidence == null ? null :
+        optional("campaign", () -> resolveCampaign(campaignEvidence, loader));
+    if (search == null && campaign == null) throw new IllegalStateException("No supported popups");
+    JSONObject evidence = new JSONObject();
+    if (search != null) evidence.put("search", encode(searchEvidence));
+    if (campaign != null) evidence.put("campaign", encodeCampaign(campaignEvidence));
+    cache.edit().putString("key", key).putString("evidence", evidence.toString()).apply();
+    HookEntry.log("DISCOVERY_FOUND search=" + (search != null) + " campaign=" + (campaign != null));
+    return new Bindings(search, campaign);
   }
 
-  private static String key(List<String> apks, int layout) throws Exception {
-    StringBuilder text = new StringBuilder("schema=1;layout=").append(layout);
+  private static <T> T optional(String name, Callable<T> action) {
+    try {
+      return action.call();
+    } catch (Exception | LinkageError error) {
+      HookEntry.log("POPUP_UNAVAILABLE " + name + ": " + error.getClass().getSimpleName());
+      return null;
+    }
+  }
+
+  private static String key(List<String> apks, int searchLayout, int campaignLayout) throws Exception {
+    StringBuilder text = new StringBuilder("schema=2;search=").append(searchLayout)
+        .append(";campaign=").append(campaignLayout);
     for (String path : apks) {
       File file = new File(path);
       text.append('\n')
@@ -139,6 +166,31 @@ final class PopupDiscovery {
     if (callers.isEmpty() || callers.size() > 32)
       throw new IllegalStateException("Caller contract changed");
     return new Profile(popup, gate, closer, accessor, 3, List.copyOf(callers));
+  }
+
+  private static CampaignProfile resolveCampaign(CampaignPopupDiscovery.Evidence evidence,
+      ClassLoader loader) throws Exception {
+    Method filter = (Method) executable(evidence.filter(), loader);
+    Class<?> popup = filter.getDeclaringClass();
+    if (filter.getReturnType() != boolean.class || filter.getParameterCount() != 0
+        || Modifier.isStatic(filter.getModifiers())
+        || !android.content.DialogInterface.OnCancelListener.class.isAssignableFrom(popup))
+      throw new IllegalStateException("Campaign filter contract changed");
+    Field trigger = popup.getDeclaredField(evidence.trigger());
+    if (trigger.getType() != int.class || Modifier.isStatic(trigger.getModifiers()))
+      throw new IllegalStateException("Campaign trigger contract changed");
+    trigger.setAccessible(true);
+    Field keyboard = popup.getDeclaredField(CampaignPopupDiscovery.KEYBOARD_CONSTANT);
+    keyboard.setAccessible(true);
+    if (keyboard.getType() != int.class || !Modifier.isStatic(keyboard.getModifiers())
+        || !Modifier.isFinal(keyboard.getModifiers())
+        || keyboard.getInt(null) != CampaignPopupDiscovery.KEYBOARD)
+      throw new IllegalStateException("Keyboard campaign trigger changed");
+    List<Executable> callers = new ArrayList<>();
+    for (var signature : evidence.callers()) callers.add(executable(signature, loader));
+    if (callers.isEmpty() || callers.size() > 32)
+      throw new IllegalStateException("Campaign caller contract changed");
+    return new CampaignProfile(filter, trigger, List.copyOf(callers));
   }
 
   private static Executable executable(DexPopupDiscovery.Signature sig, ClassLoader loader)
@@ -222,6 +274,21 @@ final class PopupDiscovery {
         signature(o.getJSONObject("closer")),
         signature(o.getJSONObject("accessor")),
         List.copyOf(callers));
+  }
+
+  private static JSONObject encodeCampaign(CampaignPopupDiscovery.Evidence evidence) throws JSONException {
+    JSONArray callers = new JSONArray();
+    for (var signature : evidence.callers()) callers.put(signature(signature));
+    return new JSONObject().put("filter", signature(evidence.filter()))
+        .put("trigger", evidence.trigger()).put("callers", callers);
+  }
+
+  private static CampaignPopupDiscovery.Evidence decodeCampaign(JSONObject json) throws JSONException {
+    JSONArray array = json.getJSONArray("callers");
+    List<DexPopupDiscovery.Signature> callers = new ArrayList<>();
+    for (int i = 0; i < array.length(); i++) callers.add(signature(array.getJSONObject(i)));
+    return new CampaignPopupDiscovery.Evidence(signature(json.getJSONObject("filter")),
+        json.getString("trigger"), List.copyOf(callers));
   }
 
   private PopupDiscovery() {}

@@ -10,6 +10,7 @@ import android.provider.Settings;
 import android.view.inputmethod.EditorInfo;
 import io.github.libxposed.api.*;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.*;
 
@@ -64,16 +65,16 @@ public class HookEntry extends XposedModule {
         for (ServiceInfo service : info.services)
           if ("android.permission.BIND_INPUT_METHOD".equals(service.permission))
             candidates.add(service);
-      ComponentName current =
-          ComponentName.unflattenFromString(
-              Objects.toString(
-                  Settings.Secure.getString(
-                      c.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD),
-                  ""));
-      if (candidates.size() > 1
-          && current != null
-          && ConfigProvider.HOST.equals(current.getPackageName()))
-        candidates.removeIf(service -> !service.name.equals(current.getClassName()));
+      if (candidates.size() > 1) {
+        ComponentName current =
+            ComponentName.unflattenFromString(
+                Objects.toString(
+                    Settings.Secure.getString(
+                        c.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD),
+                    ""));
+        if (current != null && ConfigProvider.HOST.equals(current.getPackageName()))
+          candidates.removeIf(service -> !service.name.equals(current.getClassName()));
+      }
       if (candidates.size() != 1)
         throw new IllegalStateException("IME service candidates=" + candidates.size());
       ServiceInfo selected = candidates.get(0);
@@ -209,34 +210,11 @@ public class HookEntry extends XposedModule {
         report("protected");
         return;
       }
-      profile = PopupDiscovery.load(context, loader, app);
-      if (!ModernHook.deoptimize(profile.gate()))
-        throw new IllegalStateException("Gate deoptimization unavailable");
-      for (var caller : profile.callers())
-        if (!ModernHook.deoptimize(caller))
-          throw new IllegalStateException("Caller deoptimization unavailable");
-      ModernHook.hookMethod(
-          profile.gate(),
-          new ModernHook.Callback() {
-            @Override
-            protected void beforeHookedMethod(ModernHook.Param p) {
-              if (p.args[0] == null || p.args[0].getClass() != profile.popup()) return;
-              if (retired || failed || protectedMode || !enabled) return;
-              try {
-                InputMethodService service = ime.get();
-                EditorInfo editor = service == null ? null : service.getCurrentInputEditorInfo();
-                if (editor != null && "com.android.vending".equals(editor.packageName)) {
-                  p.setResult(profile.cancel());
-                  report("blocked");
-                }
-              } catch (Throwable error) {
-                failed = true;
-                enabled = false;
-                report("error");
-                log("HOOK_STOP " + error.getClass().getSimpleName());
-              }
-            }
-          });
+      var bindings = PopupDiscovery.load(context, loader, app);
+      profile = bindings.search();
+      if (profile != null && !installSearch(profile)) profile = null;
+      boolean campaignInstalled = bindings.campaign() != null && installCampaign(bindings.campaign());
+      if (profile == null && !campaignInstalled) throw new IllegalStateException("No popup hook installed");
       installed = true;
       report(enabled ? "ready" : "off");
       log("READY api=102 build=" + BuildConfig.BUILD_TOKEN);
@@ -248,6 +226,69 @@ public class HookEntry extends XposedModule {
     } finally {
       initializing = false;
     }
+  }
+
+  private boolean installSearch(PopupDiscovery.Profile search) {
+    try {
+      deoptimize(search.gate(), search.callers());
+      ModernHook.hookMethod(
+          search.gate(),
+          new ModernHook.Callback() {
+            @Override
+            protected void beforeHookedMethod(ModernHook.Param p) {
+              if (retired || failed || protectedMode || !enabled) return;
+              if (p.args[0] == null || p.args[0].getClass() != search.popup()) return;
+              try {
+                InputMethodService service = ime.get();
+                EditorInfo editor = service == null ? null : service.getCurrentInputEditorInfo();
+                if (editor != null && "com.android.vending".equals(editor.packageName)) {
+                  p.setResult(search.cancel());
+                  report("blocked");
+                }
+              } catch (Throwable error) {
+                failed = true;
+                enabled = false;
+                report("error");
+                log("HOOK_STOP " + error.getClass().getSimpleName());
+              }
+            }
+          });
+      return true;
+    } catch (RuntimeException | LinkageError error) {
+      log("POPUP_HOOK_UNAVAILABLE search: " + error.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  private boolean installCampaign(PopupDiscovery.CampaignProfile campaign) {
+    try {
+      deoptimize(campaign.filter(), campaign.callers());
+      ModernHook.hookMethod(
+          campaign.filter(),
+          new ModernHook.Callback() {
+            @Override
+            protected void beforeHookedMethod(ModernHook.Param p) {
+              if (retired || failed || protectedMode || !enabled) return;
+              try {
+                if (!campaign.isKeyboardCampaign(p.thisObject)) return;
+                p.setResult(false);
+                report("blocked");
+              } catch (IllegalAccessException error) {
+                log("POPUP_READ_UNAVAILABLE campaign: " + error.getClass().getSimpleName());
+              }
+            }
+          });
+      return true;
+    } catch (RuntimeException | LinkageError error) {
+      log("POPUP_HOOK_UNAVAILABLE campaign: " + error.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  private static void deoptimize(Method method, List<Executable> callers) {
+    if (!ModernHook.deoptimize(method)) throw new IllegalStateException("Popup deoptimization unavailable");
+    for (var caller : callers)
+      if (!ModernHook.deoptimize(caller)) throw new IllegalStateException("Caller deoptimization unavailable");
   }
 
   private ConfigSnapshot readConfig() {

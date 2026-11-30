@@ -289,4 +289,55 @@ public class DexPopupDiscoveryTest {
     for (T item : items) out.add(item);
     return out;
   }
+
+  private static ClassDef campaign(String name, int layout, boolean hasContentView) {
+    String dialog = "Landroid/app/Dialog;";
+    List<Instruction> content = new ArrayList<>(List.of(
+        new ImmutableInstruction31i(Opcode.CONST, 0, layout),
+        call("Landroid/view/LayoutInflater;", "inflate",
+            List.of("I", "Landroid/view/ViewGroup;"), "Landroid/view/View;")));
+    if (hasContentView) content.add(call(dialog, "setContentView", List.of("Landroid/view/View;"), "V"));
+    return type(name, "Ljava/lang/Object;",
+        List.of("Landroid/content/DialogInterface$OnCancelListener;"), Modifier.PUBLIC,
+        List.of(field(name, "CONDITION_KBD", "I", Modifier.STATIC | Modifier.FINAL, 1),
+            field(name, "renamedTrigger", "I", 0, null)),
+        List.of(
+            method(name, "renamedDialog", List.of(), dialog, Modifier.PUBLIC,
+                content.toArray(new Instruction[0])),
+            method(name, "renamedFilter", List.of(), "Z", Modifier.PUBLIC,
+                new ImmutableInstruction22c(Opcode.IGET, 0, 1,
+                    new ImmutableFieldReference(name, "renamedTrigger", "I")),
+                call(name, "renamedCondition", List.of("I"), "Z"))));
+  }
+
+  @Test
+  public void campaignUsesLayoutTriggerAndExactCallerDespiteRenames() {
+    String owner = "Lrenamed/campaign;";
+    ClassDef calls = type(CALLER, "Ljava/lang/Object;", List.of(), Modifier.PUBLIC, List.of(),
+        List.of(method(CALLER, "choose", List.of(), "V", Modifier.PUBLIC,
+            call(owner, "renamedFilter", List.of(), "Z"))));
+    var found = CampaignPopupDiscovery.find(List.of(campaign(owner, LAYOUT, true),
+        campaign("Lrenamed/unrelated;", LAYOUT + 1, true), calls), LAYOUT);
+    assertEquals(owner, found.filter().owner());
+    assertEquals("renamedFilter", found.filter().name());
+    assertEquals("renamedTrigger", found.trigger());
+    assertEquals(List.of(new DexPopupDiscovery.Signature(CALLER, "choose", List.of(), "V")),
+        found.callers());
+  }
+
+  @Test
+  public void campaignRequiresDialogAttachmentAndKnownCallers() {
+    assertThrows(IllegalStateException.class, () ->
+        CampaignPopupDiscovery.find(List.of(campaign("Lrenamed/campaign;", LAYOUT, false)), LAYOUT));
+    assertThrows(IllegalStateException.class, () ->
+        CampaignPopupDiscovery.find(List.of(campaign("Lrenamed/campaign;", LAYOUT, true)), LAYOUT));
+  }
+
+  @Test
+  public void campaignRejectsAmbiguousLayouts() {
+    assertThrows(IllegalStateException.class, () -> CampaignPopupDiscovery.find(
+        List.of(campaign("Lrenamed/first;", LAYOUT, true),
+            campaign("Lrenamed/second;", LAYOUT, true)), LAYOUT));
+  }
+
 }

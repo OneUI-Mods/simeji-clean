@@ -1,8 +1,8 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Hide Simeji’s advertising popup while searching Google Play. Requires Xposed API 102.</string>
-<string name="enabled">Hide the advertising panel</string>
-<string name="scope">Only while typing in Google Play. Keyboard keys, skins and conversion candidates keep their native behavior.</string>
+<string name="description">Hide Simeji promotion popups and the advertising panel in Google Play search. Requires Xposed API 102.</string>
+<string name="enabled">Hide promotions</string>
+<string name="scope">Campaign popups are blocked when the keyboard opens. The search panel is blocked in Google Play.</string>
 <string name="pending">Hook not confirmed</string>
 <string name="pending_note">Enable this module in Vector, select only Simeji, then reload Simeji.</string>
 <string name="ready">Ready</string>

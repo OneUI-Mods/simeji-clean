@@ -4,7 +4,7 @@ With Vector preferences set up, filtering starts automatically in Simeji even wh
 
 [日本語](README.md)
 
-Hide the supported promotional panel above the Simeji keyboard when entering Google Play search. Normal keys, skins and conversion suggestions remain available. It does not modify Google Play itself or panels in unrelated input fields.
+Hide automatic keyboard campaigns, such as the conversion quiz, and the promotional panel shown in Google Play search. Normal keys, skins, conversion suggestions, and manually opened emoji and stamp panels remain available.
 
 ## Requirements
 

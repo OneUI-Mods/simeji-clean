@@ -2,9 +2,9 @@
 
 [English](README.en.md)
 
-SimejiでGoogle Playの検索欄を開いたとき、キーボードの上に出る白い広告・アプリおすすめパネルを非表示にするXposedモジュールです。
+Simejiのキーボードを開いた時の自動キャンペーン表示と、Google Playの検索欄に出る広告パネルを非表示にするXposedモジュールです。
 
-通常のキー、スキン、変換候補は対象外です。Google Play以外の入力欄と、Playストア本体の広告には変更を加えません。
+対象の自動告知には「変換調査ゲーム」などのキャンペーンを含みます。通常のキー、スキン、変換候補と、利用者が開く絵文字・スタンプ・顔文字のパネルは従来どおり使えます。
 
 ## 機能
 
@@ -22,7 +22,7 @@ SimejiでGoogle Playの検索欄を開いたとき、キーボードの上に出
 
 - Android 12以降。
 - modern libxposed API 102に対応したVector等の環境。legacy API 82には対応していません。
-- Simeji（`com.adamrocker.android.input.simeji`）。実機の解析元は23.6.1／versionCode 966です。
+- Simeji（`com.adamrocker.android.input.simeji`）。実機の解析元は23.7／versionCode 968です。
 
 通常の未root端末にAPKを入れるだけでは動作しません。本アプリ自身のsu権限は読み込み直し用で、広告の非表示処理は既存のXposed環境を利用します。suを許可しなくても設定とフックは使えます。
 

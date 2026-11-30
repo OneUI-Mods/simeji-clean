@@ -1,8 +1,8 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">隐藏在 Google Play 搜索时显示的 Simeji 广告面板。需要 Xposed API 102。</string>
-<string name="enabled">隐藏广告面板</string>
-<string name="scope">仅在 Google Play 中输入时生效。按键、皮肤和转换候选保持原样。</string>
+<string name="description">隐藏 Simeji 活动弹窗和 Google Play 搜索广告面板。需要 Xposed API 102。</string>
+<string name="enabled">隐藏广告和活动</string>
+<string name="scope">隐藏打开键盘时的活动弹窗，以及 Google Play 搜索广告。</string>
 <string name="pending">尚未确认挂钩</string>
 <string name="pending_note">请在 Vector 中启用此模块，仅选择 Simeji，然后重新加载 Simeji。</string>
 <string name="ready">已就绪</string>

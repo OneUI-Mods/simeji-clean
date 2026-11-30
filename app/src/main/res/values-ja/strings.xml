@@ -1,8 +1,8 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Playストア検索時のSimejiの広告パネルを非表示にします。Xposed API 102が必要です。</string>
-<string name="enabled">広告パネルを非表示</string>
-<string name="scope">Playストアでの入力中だけ適用します。キー・スキン・変換候補は標準のままです。</string>
+<string name="description">SimejiのキャンペーンポップアップとPlayストア検索時の広告パネルを非表示にします。Xposed API 102が必要です。</string>
+<string name="enabled">広告・キャンペーンを非表示</string>
+<string name="scope">キーボードを開いた時のキャンペーンと、Playストアでの検索広告が対象です。</string>
 <string name="pending">フック未確認</string>
 <string name="pending_note">Vectorでこのモジュールを有効にし、Simejiだけを選んで読み込み直してください。</string>
 <string name="ready">準備完了</string>

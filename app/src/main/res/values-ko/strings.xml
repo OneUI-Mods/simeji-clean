@@ -1,8 +1,8 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Google Play 검색 시 표시되는 Simeji 광고 패널을 숨깁니다. Xposed API 102가 필요합니다.</string>
-<string name="enabled">광고 패널 숨기기</string>
-<string name="scope">Google Play에서 입력할 때만 적용됩니다. 키, 스킨, 변환 후보는 원래 동작을 유지합니다.</string>
+<string name="description">Simeji 캠페인 팝업과 Google Play 검색 광고 패널을 숨깁니다. Xposed API 102가 필요합니다.</string>
+<string name="enabled">광고 및 캠페인 숨기기</string>
+<string name="scope">키보드를 열 때 나타나는 캠페인과 Google Play 검색 광고에 적용됩니다.</string>
 <string name="pending">후크 미확인</string>
 <string name="pending_note">Vector에서 이 모듈을 켜고 Simeji만 선택한 다음 Simeji를 다시 로드하세요.</string>
 <string name="ready">준비 완료</string>
