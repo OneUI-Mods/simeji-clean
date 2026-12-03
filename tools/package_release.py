@@ -10,7 +10,7 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-APPLICATION_ID = 'dev.ryuya.simejiclean'
+APPLICATION_ID = 'net.ryuya_dev.simejiclean'
 CERTIFICATE = '67db8e3df1bc1e0be42e3f78958688a32c8444d23c817974dbb84016f0700329'
 
 

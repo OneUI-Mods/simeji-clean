@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Use `net.ryuya_dev.simejiclean` for new releases.
+
 ## 0.2.0
 
 - Use `dev.ryuya.simejiclean` as the package name for Vector distribution.

@@ -1,4 +1,4 @@
-package dev.ryuya.simejiclean;
+package net.ryuya_dev.simejiclean;
 
 import android.app.Application;
 import android.content.SharedPreferences;

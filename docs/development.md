@@ -2,7 +2,7 @@
 
 ## プロジェクト
 
-開発フォルダは `~/Documents/OneUIMods/SimejiClean`。v0.2.0以降のパッケージは他のOneUI Modsアプリと共通の名前空間を使う `dev.ryuya.simejiclean` です。
+開発フォルダは `~/Documents/OneUIMods/SimejiClean`。v0.2.0以降のパッケージは他のOneUI Modsアプリと共通の名前空間を使う `net.ryuya_dev.simejiclean` です。
 
 JDK 27、Android SDK 37.2、Gradle Wrapperを使用します。
 

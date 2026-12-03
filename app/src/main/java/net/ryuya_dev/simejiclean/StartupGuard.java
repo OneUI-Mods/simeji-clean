@@ -1,4 +1,4 @@
-package dev.ryuya.simejiclean;
+package net.ryuya_dev.simejiclean;
 
 /**
  * Startup-only crash accounting. Deliberate stops are not crashes; protection is explicitly reset.

@@ -20,11 +20,11 @@ Hide automatic keyboard campaigns, such as the conversion quiz, and the promotio
 
 The supported panel is located from the APK's behavior and layout relationships. Discovery is cached for the same APK and repeated after a target update. If the result is missing or ambiguous, the module retains the original behavior. Dynamic discovery does not guarantee compatibility with every future update.
 
-## Moving from v0.1.x
+## Moving from v0.2.0
 
-Version 0.2.0 uses the package name `dev.ryuya.simejiclean`. Android installs it as a separate app. Set your preferences again in the new app.
+Version 0.2.1 restores the application ID used by v0.1.x, `net.ryuya_dev.simejiclean`. Version 0.2.0 installs separately. If you used v0.2.0, configure the settings again in the new app.
 
-1. In Vector, disable the old module (`net.ryuya_dev.simejiclean`).
+1. In Vector, disable v0.2.0 (`dev.ryuya.simejiclean`).
 2. Install and open the new APK, then enable the new module with Simeji as its only scope.
 3. Restart Simeji. After confirming the new module works, uninstall the old app.
 

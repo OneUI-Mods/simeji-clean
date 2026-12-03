@@ -1,4 +1,4 @@
-package dev.ryuya.simejiclean;
+package net.ryuya_dev.simejiclean;
 
 import android.app.*;
 import android.content.*;
@@ -165,7 +165,7 @@ public class HookEntry extends XposedModule {
       var guard =
           context
               .createDeviceProtectedStorageContext()
-              .getSharedPreferences("dev.ryuya.simejiclean.guard", 0);
+              .getSharedPreferences("net.ryuya_dev.simejiclean.guard", 0);
       long now = SystemClock.elapsedRealtime(),
           wall = System.currentTimeMillis(),
           boot = wall - now;
