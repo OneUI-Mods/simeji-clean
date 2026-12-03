@@ -1,4 +1,4 @@
-package net.ryuya_dev.simejiclean;
+package dev.ryuya.simejiclean;
 
 import android.content.*;
 import android.database.*;
@@ -6,7 +6,7 @@ import android.net.Uri;
 import android.os.*;
 
 public final class ConfigProvider extends ContentProvider {
-  public static final Uri URI = Uri.parse("content://net.ryuya_dev.simejiclean.config");
+  public static final Uri URI = Uri.parse("content://" + BuildConfig.APPLICATION_ID + ".config");
   static final Uri STATUS_URI = Uri.withAppendedPath(URI, "status");
   static final String HOST = "com.adamrocker.android.input.simeji";
 

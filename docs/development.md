@@ -2,7 +2,7 @@
 
 ## プロジェクト
 
-開発フォルダは `~/Documents/SimejiClean`。パッケージは所有ドメインryuya-dev.netに基づく `net.ryuya_dev.simejiclean`。One UI Home Tweaksとは独立したアプリです。
+開発フォルダは `~/Documents/OneUIMods/SimejiClean`。v0.2.0以降のパッケージは他のOneUI Modsアプリと共通の名前空間を使う `dev.ryuya.simejiclean` です。
 
 JDK 27、Android SDK 37.2、Gradle Wrapperを使用します。
 

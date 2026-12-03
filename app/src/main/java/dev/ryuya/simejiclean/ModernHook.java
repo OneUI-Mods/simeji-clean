@@ -1,4 +1,4 @@
-package net.ryuya_dev.simejiclean;
+package dev.ryuya.simejiclean;
 
 import android.util.Log;
 import io.github.libxposed.api.XposedInterface;

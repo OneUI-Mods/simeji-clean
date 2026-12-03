@@ -1,4 +1,4 @@
-package net.ryuya_dev.simejiclean;
+package dev.ryuya.simejiclean;
 
 import java.lang.reflect.Modifier;
 import java.util.*;

@@ -1,4 +1,4 @@
-package net.ryuya_dev.simejiclean;
+package dev.ryuya.simejiclean;
 
 /** Restore an active Simeji after force-stop without replacing another chosen keyboard. */
 final class ReloadCommand {

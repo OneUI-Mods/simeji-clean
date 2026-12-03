@@ -1,4 +1,4 @@
-package net.ryuya_dev.simejiclean;
+package dev.ryuya.simejiclean;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
@@ -46,7 +46,7 @@ final class PopupDiscovery {
     var cache =
         context
             .createDeviceProtectedStorageContext()
-            .getSharedPreferences("net.ryuya_dev.simejiclean.discovery", 0);
+            .getSharedPreferences("dev.ryuya.simejiclean.discovery", 0);
     if (key.equals(cache.getString("key", ""))) {
       try {
         JSONObject evidence = new JSONObject(cache.getString("evidence", ""));

@@ -10,6 +10,7 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+APPLICATION_ID = 'dev.ryuya.simejiclean'
 CERTIFICATE = '67db8e3df1bc1e0be42e3f78958688a32c8444d23c817974dbb84016f0700329'
 
 
@@ -41,10 +42,11 @@ def main():
         props = archive.read('META-INF/xposed/module.prop').decode()
         assert 'minApiVersion=102' in props and 'targetApiVersion=102' in props
         assert archive.read('META-INF/xposed/scope.list').decode().strip() == 'com.adamrocker.android.input.simeji'
+        assert archive.read('META-INF/xposed/java_init.list').decode().strip() == f'{APPLICATION_ID}.LiveHookEntry'
         assert 'assets/xposed_init' not in archive.namelist()
         assert 'assets/THIRD_PARTY_NOTICES.txt' in archive.namelist()
     badging = run(tools / 'aapt2', 'dump', 'badging', apk, capture=True).stdout
-    assert "name='net.ryuya_dev.simejiclean'" in badging
+    assert f"name='{APPLICATION_ID}'" in badging
     assert "minSdkVersion:'31'" in badging and "targetSdkVersion:'36'" in badging
     assert 'application-debuggable' not in badging
     signature = run(tools / 'apksigner', 'verify', '--verbose', '--print-certs', apk, capture=True).stdout
@@ -58,7 +60,7 @@ def main():
     run('git', 'archive', '--format=zip', f'--prefix=SimejiClean-{version}/',
         f'--output={source}', 'HEAD')
     (destination / 'verification.txt').write_text(signature + '\nRelease variant; target SDK 36; compile SDK 37.2; 16 KiB aligned.\n')
-    release = {'schema': 1, 'packageName': 'net.ryuya_dev.simejiclean',
+    release = {'schema': 1, 'packageName': APPLICATION_ID,
                'versionCode': entry['versionCode'], 'versionName': version, 'apk': signed.name,
                'sha256': hashlib.sha256(signed.read_bytes()).hexdigest()}
     (destination / 'release-metadata.json').write_text(json.dumps(release, indent=2) + '\n')

@@ -24,17 +24,17 @@ for (source in fileTree("src/main").files.sortedBy { it.relativeTo(projectDir).p
 val buildToken = buildDigest.digest().joinToString("") { "%02x".format(it) }.take(20)
 
 android {
-    namespace = "net.ryuya_dev.simejiclean"
+    namespace = "dev.ryuya.simejiclean"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
     buildFeatures { buildConfig = true }
     defaultConfig {
-        applicationId = "net.ryuya_dev.simejiclean"
+        applicationId = "dev.ryuya.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 8
+        versionName = "0.2.0"
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
     }
     signingConfigs {

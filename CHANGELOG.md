@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Use `dev.ryuya.simejiclean` as the package name for Vector distribution.
+- See the README for migration from v0.1.x.
+
 ## 0.1.5
 
 - Use Vector preferences so the hook can start even when Simeji Clean is stopped.
