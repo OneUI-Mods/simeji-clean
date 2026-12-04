@@ -30,9 +30,18 @@ public final class LicensesActivity extends AppCompatActivity {
         text.requestLayout();
       }
     });
-    setContentView(scroll);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    var toolbar = new com.google.android.material.appbar.MaterialToolbar(this);
+    toolbar.setTitle(R.string.licenses);
+    toolbar.setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material);
+    toolbar.setNavigationContentDescription(android.R.string.cancel);
+    toolbar.setNavigationOnClickListener(view -> finish());
+    root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    setContentView(root);
     ViewCompat.setOnApplyWindowInsetsListener(
-        scroll,
+        root,
         (v, i) -> {
           var b =
               i.getInsets(
