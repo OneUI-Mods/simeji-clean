@@ -15,8 +15,21 @@ public final class LicensesActivity extends AppCompatActivity {
     ScrollView scroll = new ScrollView(this);
     TextView text = new TextView(this);
     text.setTextIsSelectable(true);
-    text.setPadding(32, 32, 32, 32);
-    scroll.addView(text);
+    float density = getResources().getDisplayMetrics().density;
+    int readingPadding = Math.round(24 * density);
+    text.setPadding(readingPadding, readingPadding, readingPadding, readingPadding);
+    text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+    text.setLineSpacing(4 * density, 1);
+    int maximumWidth = Math.round(720 * density);
+    scroll.addView(text, new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER_HORIZONTAL));
+    scroll.addOnLayoutChangeListener((view, left, top, right, bottom, a, b, c, d) -> {
+      int available = right - left - view.getPaddingLeft() - view.getPaddingRight();
+      int width = available > maximumWidth ? maximumWidth : -1;
+      if (text.getLayoutParams().width != width) {
+        text.getLayoutParams().width = width;
+        text.requestLayout();
+      }
+    });
     setContentView(scroll);
     ViewCompat.setOnApplyWindowInsetsListener(
         scroll,
