@@ -3,10 +3,11 @@ package net.ryuya_dev.simejiclean;
 import android.content.*;
 import android.database.ContentObserver;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -14,11 +15,13 @@ import androidx.core.view.*;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import java.util.concurrent.*;
 
 public final class MainActivity extends AppCompatActivity {
+
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private TextView status, root, detail;
   private ImageView badge;
@@ -50,7 +53,7 @@ public final class MainActivity extends AppCompatActivity {
     ScrollView scroll = new ScrollView(this);
     LinearLayout page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
-    page.setPadding(dp(22), dp(18), dp(22), dp(24));
+    page.setPadding(dp(16), dp(16), dp(16), dp(24));
     scroll.addView(page);
     setContentView(scroll);
     ViewCompat.setOnApplyWindowInsetsListener(
@@ -62,31 +65,40 @@ public final class MainActivity extends AppCompatActivity {
           v.setPadding(a.left, a.top, a.right, a.bottom);
           return insets;
         });
-    TextView title = text(R.string.app_name, 32);
-    title.setTypeface(null, Typeface.BOLD);
+    TextView title = text(R.string.app_name, com.google.android.material.R.style.TextAppearance_Material3_HeadlineMedium);
+    title.setAccessibilityHeading(true);
     page.addView(title);
-    page.addView(text(R.string.description, 15));
-    MaterialCardView card = new MaterialCardView(this);
-    card.setRadius(dp(26));
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(24), dp(24), dp(24), dp(24));
-    card.addView(box);
-    LinearLayout.LayoutParams margins = new LinearLayout.LayoutParams(-1, -2);
-    margins.setMargins(0, dp(28), 0, dp(24));
-    page.addView(card, margins);
+    TextView description = text(R.string.description, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+    description.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
+    page.addView(description);
+
+    LinearLayout box = section(page, 20);
+    LinearLayout statusRow = new LinearLayout(this);
+    statusRow.setGravity(Gravity.CENTER_VERTICAL);
     badge = new ImageView(this);
     badge.setImageResource(android.R.drawable.ic_dialog_info);
-    box.addView(badge, new LinearLayout.LayoutParams(dp(44), dp(44)));
-    status = text(R.string.pending, 21);
-    box.addView(status);
-    detail = text(R.string.pending_note, 14);
+    badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    statusRow.addView(badge, new LinearLayout.LayoutParams(dp(32), dp(32)));
+    status = text(R.string.pending, com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
+    status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1f);
+    sp.setMarginStart(dp(12));
+    statusRow.addView(status, sp);
+    box.addView(statusRow);
+    detail = text(R.string.pending_note, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+    detail.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
     box.addView(detail);
+
+    LinearLayout settings = section(page, 12);
     toggle = new MaterialSwitch(this);
     toggle.setText(R.string.enabled);
+    toggle.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+    toggle.setMinHeight(dp(56));
     toggle.setChecked(getSharedPreferences("config", 0).getBoolean("enabled", true));
-    page.addView(toggle, new LinearLayout.LayoutParams(-1, dp(72)));
-    page.addView(text(R.string.scope, 15));
+    settings.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+    TextView scope = text(R.string.scope, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+    scope.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
+    settings.addView(scope);
     toggle.setOnCheckedChangeListener(
         (v, on) -> {
           ConfigSnapshot config = ConfigSnapshot.local(application.localConfig());
@@ -98,11 +110,12 @@ public final class MainActivity extends AppCompatActivity {
             updateStatus();
           }
         });
-    root = text(R.string.root_request, 14);
-    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-    rp.setMargins(0, dp(24), 0, dp(12));
-    page.addView(root, rp);
-    reload = button(R.string.reload, page);
+    LinearLayout maintenance = section(page, 12);
+    root = text(R.string.root_request, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+    root.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
+    root.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    maintenance.addView(root);
+    reload = button(R.string.reload, maintenance);
     reload.setEnabled(false);
     reload.setOnClickListener(
         v ->
@@ -111,7 +124,7 @@ public final class MainActivity extends AppCompatActivity {
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.reload, (d, w) -> runRoot(ReloadCommand.SCRIPT, true))
                 .show());
-    button(R.string.reset, page)
+    button(R.string.reset, maintenance)
         .setOnClickListener(
             v -> {
               var current = ConfigSnapshot.local(application.localConfig());
@@ -120,8 +133,9 @@ public final class MainActivity extends AppCompatActivity {
               Toast.makeText(this, saved ? R.string.reset_done : R.string.config_save_failed,
                   Toast.LENGTH_LONG).show();
             });
+    LinearLayout other = section(page, 12);
     if (Build.VERSION.SDK_INT >= 33)
-      button(R.string.language, page)
+      button(R.string.language, other)
           .setOnClickListener(
               v -> {
                 try {
@@ -132,25 +146,50 @@ public final class MainActivity extends AppCompatActivity {
                 } catch (ActivityNotFoundException ignored) {
                 }
               });
-    button(R.string.licenses, page)
+    button(R.string.licenses, other)
         .setOnClickListener(v -> startActivity(new Intent(this, LicensesActivity.class)));
-    page.addView(text(R.string.privacy, 13));
+    TextView privacy = text(R.string.privacy, com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
+    privacy.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
+    privacy.setPadding(dp(4), dp(16), dp(4), 0);
+    page.addView(privacy);
     runRoot("id", false);
     updateStatus();
   }
 
-  private TextView text(int id, int sp) {
+  private TextView text(int id, int appearance) {
     TextView t = new TextView(this);
     t.setText(id);
-    t.setTextSize(sp);
-    t.setPadding(0, dp(8), 0, dp(8));
+    t.setTextAppearance(appearance);
+    t.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurface));
+    t.setPadding(0, dp(4), 0, dp(4));
     return t;
   }
 
+  private int themeColor(int attr) {
+    return MaterialColors.getColor(this, attr, Color.GRAY);
+  }
+
+  private LinearLayout section(LinearLayout page, int top) {
+    MaterialCardView card =
+        new MaterialCardView(this, null, com.google.android.material.R.attr.materialCardViewFilledStyle);
+    card.setRadius(dp(20));
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(20), dp(16), dp(20), dp(16));
+    card.addView(box);
+    LinearLayout.LayoutParams margins = new LinearLayout.LayoutParams(-1, -2);
+    margins.setMargins(0, dp(top), 0, 0);
+    page.addView(card, margins);
+    return box;
+  }
+
   private MaterialButton button(int id, LinearLayout parent) {
-    MaterialButton b = new MaterialButton(this);
+    MaterialButton b = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
     b.setText(id);
-    parent.addView(b, new LinearLayout.LayoutParams(-1, -2));
+    b.setMinHeight(dp(48));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.topMargin = dp(8);
+    parent.addView(b, lp);
     return b;
   }
 
@@ -201,7 +240,7 @@ public final class MainActivity extends AppCompatActivity {
     detail.setText(ok ? R.string.scope : R.string.pending_note);
     badge.setImageResource(
         ok ? android.R.drawable.checkbox_on_background : android.R.drawable.ic_dialog_alert);
-    badge.setColorFilter(ok ? Color.rgb(73, 103, 59) : Color.rgb(155, 105, 45));
+    badge.setColorFilter(themeColor(ok ? com.google.android.material.R.attr.colorPrimary : com.google.android.material.R.attr.colorTertiary));
   }
 
   private void runRoot(String command, boolean restart) {

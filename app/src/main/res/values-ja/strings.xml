@@ -7,10 +7,10 @@
 <string name="pending_note">Vectorでこのモジュールを有効にし、Simejiだけを選んで読み込み直してください。</string>
 <string name="ready">準備完了</string>
 <string name="blocked">広告パネルを非表示にしました</string>
-<string name="unsupported">Simejiの構造が非対応です</string>
+<string name="unsupported">このバージョンのSimejiには対応していません</string>
 <string name="error">エラーのためフックを停止しました</string>
 <string name="guarded">クラッシュ保護が作動しています</string>
-<string name="off">無効</string>
+<string name="off">オフ</string>
 <string name="reload">Simejiを読み込み直す</string>
 <string name="root_request">root権限を確認しています…</string>
 <string name="root_ok">読み込み直しにrootを利用できます。広告の非表示自体にはrootは不要です。</string>
