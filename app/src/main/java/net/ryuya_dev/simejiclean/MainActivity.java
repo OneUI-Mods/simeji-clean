@@ -54,7 +54,18 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
     page.setPadding(dp(16), dp(16), dp(16), dp(24));
-    scroll.addView(page);
+    int maxWidth = dp(640);
+    scroll.addView(page, new android.widget.FrameLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL));
+    scroll.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+      int available = right - left - scroll.getPaddingLeft() - scroll.getPaddingRight();
+      if (available <= 0) return;
+      int width = available > maxWidth ? maxWidth : android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+      if (page.getLayoutParams().width != width) {
+        page.getLayoutParams().width = width;
+        page.requestLayout();
+      }
+    });
     setContentView(scroll);
     ViewCompat.setOnApplyWindowInsetsListener(
         scroll,
@@ -172,7 +183,9 @@ public final class MainActivity extends AppCompatActivity {
   private LinearLayout section(LinearLayout page, int top) {
     MaterialCardView card =
         new MaterialCardView(this, null, com.google.android.material.R.attr.materialCardViewFilledStyle);
-    card.setRadius(dp(20));
+    card.setRadius(dp(24));
+    card.setStrokeWidth(0);
+    card.setCardElevation(0f);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(20), dp(16), dp(20), dp(16));
