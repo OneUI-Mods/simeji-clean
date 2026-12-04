@@ -240,7 +240,7 @@ public final class MainActivity extends AppCompatActivity {
     detail.setText(ok ? R.string.scope : R.string.pending_note);
     badge.setImageResource(
         ok ? android.R.drawable.checkbox_on_background : android.R.drawable.ic_dialog_alert);
-    badge.setColorFilter(themeColor(ok ? com.google.android.material.R.attr.colorPrimary : com.google.android.material.R.attr.colorTertiary));
+    badge.setColorFilter(themeColor(ok ? androidx.appcompat.R.attr.colorPrimary : com.google.android.material.R.attr.colorTertiary));
   }
 
   private void runRoot(String command, boolean restart) {
