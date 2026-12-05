@@ -1,5 +1,7 @@
 package net.ryuya_dev.simejiclean;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.os.Bundle;
 import android.widget.*;
 import androidx.activity.EdgeToEdge;
@@ -35,7 +37,7 @@ public final class LicensesActivity extends AppCompatActivity {
     var toolbar = new com.google.android.material.appbar.MaterialToolbar(this);
     toolbar.setTitle(R.string.licenses);
     toolbar.setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material);
-    toolbar.setNavigationContentDescription(android.R.string.cancel);
+    toolbar.setNavigationContentDescription(R.string.license_reader_back);
     toolbar.setNavigationOnClickListener(view -> finish());
     root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -59,9 +61,28 @@ public final class LicensesActivity extends AppCompatActivity {
           while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
           s.append(new String(out.toByteArray(), StandardCharsets.UTF_8)).append("\n\n");
         }
-      text.setText(s);
-    } catch (Exception e) {
-      text.setText(e.getClass().getSimpleName());
+      String original = s.toString();
+      text.setText(original);
+      toolbar.getMenu().add(android.R.string.copy).setOnMenuItemClickListener(item -> {
+        var clipboard = getSystemService(ClipboardManager.class);
+        if (clipboard != null) {
+          clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.licenses), original));
+        }
+        return true;
+      });
+    } catch (java.io.IOException error) {
+      text.setText(R.string.license_reader_error);
     }
+    reader = scroll;
+    if (state != null) scroll.post(() -> scroll.scrollTo(0, state.getInt(SCROLL)));
+  }
+
+  private static final String SCROLL = "licenseScroll";
+  private ScrollView reader;
+
+  @Override
+  protected void onSaveInstanceState(Bundle out) {
+    out.putInt(SCROLL, reader == null ? 0 : reader.getScrollY());
+    super.onSaveInstanceState(out);
   }
 }
