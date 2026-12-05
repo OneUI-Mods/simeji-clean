@@ -33,8 +33,8 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.2.4"
+        versionCode = 13
+        versionName = "0.2.5"
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
     }
     signingConfigs {
