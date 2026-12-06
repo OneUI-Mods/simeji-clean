@@ -32,6 +32,7 @@ public class HookEntry extends XposedModule {
   private String process, currentStatus = "", deliveredStatus = "";
   private long nextStatusRetry;
   private PopupDiscovery.Profile profile;
+  private ModernHook.Handle attachHandle;
 
   @Override
   public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam p) {
@@ -41,18 +42,24 @@ public class HookEntry extends XposedModule {
 
   @Override
   public void onPackageReady(XposedModuleInterface.PackageReadyParam p) {
-    if (!p.isFirstPackage() || !ConfigProvider.HOST.equals(p.getPackageName())) return;
-    ModernHook.findAndHookMethod(
-        Application.class,
-        "attach",
-        Context.class,
-        new ModernHook.Callback() {
-          @Override
-          protected void afterHookedMethod(ModernHook.Param call) {
-            if (context == null)
-              bootstrap((Context) call.args[0], p.getClassLoader(), p.getApplicationInfo());
-          }
-        });
+    if (!p.isFirstPackage()) return;
+    if (!ConfigProvider.HOST.equals(p.getPackageName())) {
+      // 対象外パッケージでは即座にデタッチし、ホットリロード拒否によるDEXリークを防ぐ。
+      detach();
+      return;
+    }
+    attachHandle =
+        ModernHook.findAndHookMethod(
+            Application.class,
+            "attach",
+            Context.class,
+            new ModernHook.Callback() {
+              @Override
+              protected void afterHookedMethod(ModernHook.Param call) {
+                if (context == null)
+                  bootstrap((Context) call.args[0], p.getClassLoader(), p.getApplicationInfo());
+              }
+            });
   }
 
   protected final synchronized boolean bootstrap(Context c, ClassLoader loader, ApplicationInfo app) {
@@ -78,7 +85,15 @@ public class HookEntry extends XposedModule {
       if (candidates.size() != 1)
         throw new IllegalStateException("IME service candidates=" + candidates.size());
       ServiceInfo selected = candidates.get(0);
-      if (!Objects.equals(process, selected.processName)) return false;
+      if (!Objects.equals(process, selected.processName)) {
+        // IME本体以外の補助プロセスはフックを解除してデタッチし、ホットリロード拒否によるDEXリークを防ぐ。
+        if (attachHandle != null) {
+          attachHandle.unhook();
+          attachHandle = null;
+        }
+        detach();
+        return false;
+      }
       context = c;
       hostLoader = loader;
       Class<?> service = Class.forName(selected.name, false, loader);
