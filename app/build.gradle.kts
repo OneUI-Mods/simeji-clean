@@ -33,8 +33,8 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.2.5"
+        versionCode = 14
+        versionName = "0.2.6"
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
     }
     signingConfigs {
@@ -49,8 +49,9 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            // Reflection and external hook contracts must retain their names.
-            isMinifyEnabled = false
+            // 未到達のライブラリコードのみ除去し、モジュール本体およびリフレクション契約はすべて保持する。
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("distribution")
         }
     }
