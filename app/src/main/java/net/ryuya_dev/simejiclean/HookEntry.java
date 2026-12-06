@@ -184,7 +184,17 @@ public class HookEntry extends XposedModule {
       long now = SystemClock.elapsedRealtime(),
           wall = System.currentTimeMillis(),
           boot = wall - now;
-      boolean sameEpoch = guard.getLong("epoch", -1) == epoch;
+      long hostVersion = -1L;
+      try {
+        hostVersion =
+            context.getPackageManager().getPackageInfo(ConfigProvider.HOST, 0).getLongVersionCode();
+      } catch (Throwable ignored) {
+      }
+      // モジュール更新または Simeji 更新時は保護モードを自動リセットする。
+      boolean sameVersion =
+          guard.getInt("module_version", -1) == BuildConfig.VERSION_CODE
+              && guard.getLong("host_version", -1L) == hostVersion;
+      boolean sameEpoch = guard.getLong("epoch", -1) == epoch && sameVersion;
       boolean
           recent =
               StartupGuard.recent(guard.getLong("boot", 0), boot, guard.getLong("start", -1), now),
@@ -220,6 +230,8 @@ public class HookEntry extends XposedModule {
           .putLong("wall", wall)
           .putLong("boot", boot)
           .putLong("epoch", epoch)
+          .putInt("module_version", BuildConfig.VERSION_CODE)
+          .putLong("host_version", hostVersion)
           .apply();
       if (protectedMode) {
         report("protected");
