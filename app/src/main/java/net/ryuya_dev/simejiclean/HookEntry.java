@@ -13,14 +13,19 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.*;
 
 public class HookEntry extends XposedModule {
+  private static final String GUARD_PREFS = "net.ryuya_dev.simejiclean.guard";
   private Context context;
   private volatile boolean enabled, failed, protectedMode, retired;
-  private boolean installed, initializing;
+  private boolean installed, initializing, scanning;
+  private int discoveryGeneration;
+  private Runnable onInstalledCallback;
   private volatile ClassLoader hostLoader;
   private ContentObserver observer;
   private final Handler main = new Handler(Looper.getMainLooper());
+  private final ThreadPoolExecutor discoveryExecutor = createDiscoveryExecutor();
   private SharedPreferences remote;
   private boolean usingRemote;
   private final SharedPreferences.OnSharedPreferenceChangeListener remoteChanges =
@@ -63,7 +68,13 @@ public class HookEntry extends XposedModule {
   }
 
   protected final synchronized boolean bootstrap(Context c, ClassLoader loader, ApplicationInfo app) {
+    return bootstrap(c, loader, app, null);
+  }
+
+  protected final synchronized boolean bootstrap(
+      Context c, ClassLoader loader, ApplicationInfo app, Runnable onInstalled) {
     if (retired) return false;
+    if (onInstalled != null) onInstalledCallback = onInstalled;
     try {
       var info =
           c.getPackageManager().getPackageInfo(ConfigProvider.HOST, PackageManager.GET_SERVICES);
@@ -109,17 +120,17 @@ public class HookEntry extends XposedModule {
             protected void beforeHookedMethod(ModernHook.Param p) {
               if (retired) return;
               ime = new WeakReference<>((InputMethodService) p.thisObject);
-              // Retry setup on a real input-view event if a newly installed module had not been
-              // opened.
-              if (!installed && !failed && !protectedMode) initialize(loader, app);
+              // 初回起動時に設定未準備だった場合は、実際のキーボード表示イベントで再試行する。
+              if (!installed && !scanning && !failed && !protectedMode) initialize(loader, app);
               else refresh();
             }
           });
       initialize(loader, app);
-      return installed;
+      return installed || scanning;
     } catch (Throwable error) {
       failed = true;
       enabled = false;
+      onInstalledCallback = null;
       report("unsupported");
       log("BOOTSTRAP_STOP " + error.getClass().getSimpleName());
       return false;
@@ -127,12 +138,18 @@ public class HookEntry extends XposedModule {
   }
 
   protected final synchronized Object[] prepareLiveUpdate() {
-    if (retired || initializing || !installed || hostLoader == null || protectedMode) return null;
+    if (retired || initializing || scanning || !installed || hostLoader == null || protectedMode)
+      return null;
     return new Object[] {context, hostLoader, ime.get()};
   }
 
   protected final synchronized void retireLiveUpdate() {
     retired = true;
+    // 進行中のバックグラウンド探索結果を旧世代として破棄できるよう世代番号を進める。
+    discoveryGeneration++;
+    scanning = false;
+    onInstalledCallback = null;
+    discoveryExecutor.shutdownNow();
     if (remote != null) {
       remote.unregisterOnSharedPreferenceChangeListener(remoteChanges);
       remote = null;
@@ -157,7 +174,7 @@ public class HookEntry extends XposedModule {
   }
 
   private synchronized void initialize(ClassLoader loader, ApplicationInfo app) {
-    if (retired || initializing || installed || failed || protectedMode) return;
+    if (retired || initializing || scanning || installed || failed || protectedMode) return;
     initializing = true;
     try {
       if (!refresh()) return;
@@ -177,10 +194,7 @@ public class HookEntry extends XposedModule {
           return;
         }
       }
-      var guard =
-          context
-              .createDeviceProtectedStorageContext()
-              .getSharedPreferences("net.ryuya_dev.simejiclean.guard", 0);
+      var guard = context.createDeviceProtectedStorageContext().getSharedPreferences(GUARD_PREFS, 0);
       long now = SystemClock.elapsedRealtime(),
           wall = System.currentTimeMillis(),
           boot = wall - now;
@@ -190,11 +204,17 @@ public class HookEntry extends XposedModule {
             context.getPackageManager().getPackageInfo(ConfigProvider.HOST, 0).getLongVersionCode();
       } catch (Throwable ignored) {
       }
-      // モジュール更新または Simeji 更新時は保護モードを自動リセットする。
-      boolean sameVersion =
-          guard.getInt("module_version", -1) == BuildConfig.VERSION_CODE
-              && guard.getLong("host_version", -1L) == hostVersion;
-      boolean sameEpoch = guard.getLong("epoch", -1) == epoch && sameVersion;
+      // モジュール更新・Simeji 更新・OS 更新・手動リセット時は保護モードを自動リセットする。
+      boolean sameEpoch =
+          StartupGuard.sameGeneration(
+              guard.getInt("module_version", -1),
+              BuildConfig.VERSION_CODE,
+              guard.getLong("host_version", -1L),
+              hostVersion,
+              guard.getString("fingerprint", ""),
+              Build.FINGERPRINT,
+              guard.getLong("epoch", -1),
+              epoch);
       boolean
           recent =
               StartupGuard.recent(guard.getLong("boot", 0), boot, guard.getLong("start", -1), now),
@@ -206,11 +226,23 @@ public class HookEntry extends XposedModule {
                 .getHistoricalProcessExitReasons(null, guard.getInt("pid", -1), 1);
         if (!exits.isEmpty()) {
           var exit = exits.get(0);
-          crashed =
-              process.equals(exit.getProcessName())
-                  && exit.getTimestamp() >= guard.getLong("wall", Long.MAX_VALUE)
-                  && (exit.getReason() == ApplicationExitInfo.REASON_CRASH
-                      || exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE);
+          if (process.equals(exit.getProcessName())
+              && exit.getTimestamp() >= guard.getLong("wall", Long.MAX_VALUE)) {
+            int reason = exit.getReason();
+            boolean isJavaCrash = reason == ApplicationExitInfo.REASON_CRASH;
+            boolean isNativeCrash = reason == ApplicationExitInfo.REASON_CRASH_NATIVE;
+            String trace = null;
+            if (isJavaCrash) {
+              try {
+                trace = StartupGuard.readTraceSnippet(exit.getTraceInputStream());
+              } catch (Throwable ignored) {
+              }
+            }
+            List<String> hookHints = parseHookHints(guard.getString("hook_classes", ""));
+            crashed =
+                StartupGuard.shouldCountCrash(
+                    isJavaCrash, isNativeCrash, exit.getImportance(), trace, hookHints);
+          }
         }
       }
       var startup =
@@ -221,6 +253,7 @@ public class HookEntry extends XposedModule {
               recent,
               crashed);
       protectedMode = startup.blocked();
+      // 直後の探索やフック初期化でクラッシュしても記録が失われないよう同期 commit() で保存する。
       guard
           .edit()
           .putInt("crashes", startup.crashes())
@@ -232,27 +265,134 @@ public class HookEntry extends XposedModule {
           .putLong("epoch", epoch)
           .putInt("module_version", BuildConfig.VERSION_CODE)
           .putLong("host_version", hostVersion)
-          .apply();
+          .putString("fingerprint", Build.FINGERPRINT)
+          .commit();
       if (protectedMode) {
+        onInstalledCallback = null;
         report("protected");
         return;
       }
-      var bindings = PopupDiscovery.load(context, loader, app);
-      profile = bindings.search();
-      if (profile != null && !installSearch(profile)) profile = null;
-      boolean campaignInstalled = bindings.campaign() != null && installCampaign(bindings.campaign());
-      if (profile == null && !campaignInstalled) throw new IllegalStateException("No popup hook installed");
-      installed = true;
-      report(enabled ? "ready" : "off");
-      log("READY api=102 build=" + BuildConfig.BUILD_TOKEN);
+      // キャッシュヒット時は即座にフックを適用し、キャッシュミス時のみ専用バックグラウンドで DEX 解析する。
+      var cached = PopupDiscovery.loadCached(context, loader, app);
+      if (cached != null) {
+        applyBindings(cached, guard);
+        return;
+      }
+      startBackgroundDiscovery(loader, app);
     } catch (Throwable error) {
       failed = true;
       enabled = false;
+      onInstalledCallback = null;
       report("unsupported");
       log("DISCOVERY_STOP " + error.getClass().getSimpleName() + ": " + error.getMessage());
     } finally {
       initializing = false;
     }
+  }
+
+  /** IME メインスレッドをブロックせずにバックグラウンドで DEX 解析を実行する。 */
+  private void startBackgroundDiscovery(ClassLoader loader, ApplicationInfo app) {
+    if (retired || scanning || installed || failed || protectedMode) return;
+    scanning = true;
+    final int expectedGeneration = discoveryGeneration;
+    final Context hostContext = context;
+    log("DISCOVERY_ASYNC_START");
+    try {
+      discoveryExecutor.execute(
+          () -> {
+            try {
+              var discovered = PopupDiscovery.discoverAndCache(hostContext, loader, app);
+              main.post(() -> completeBackgroundDiscovery(expectedGeneration, discovered, null));
+            } catch (Throwable error) {
+              main.post(() -> completeBackgroundDiscovery(expectedGeneration, null, error));
+            }
+          });
+    } catch (RejectedExecutionException rejected) {
+      scanning = false;
+    }
+  }
+
+  /** バックグラウンド解析の完了結果をメイン Looper 上で検証・適用する（旧世代は破棄）。 */
+  private synchronized void completeBackgroundDiscovery(
+      int expectedGeneration, PopupDiscovery.Bindings bindings, Throwable error) {
+    scanning = false;
+    if (retired || expectedGeneration != discoveryGeneration || installed || protectedMode) return;
+    if (error != null) {
+      failed = true;
+      enabled = false;
+      onInstalledCallback = null;
+      report("unsupported");
+      log("DISCOVERY_STOP " + error.getClass().getSimpleName() + ": " + error.getMessage());
+      return;
+    }
+    try {
+      var guard = context.createDeviceProtectedStorageContext().getSharedPreferences(GUARD_PREFS, 0);
+      applyBindings(bindings, guard);
+    } catch (Throwable applyError) {
+      failed = true;
+      enabled = false;
+      onInstalledCallback = null;
+      report("unsupported");
+      log("DISCOVERY_STOP " + applyError.getClass().getSimpleName() + ": " + applyError.getMessage());
+    }
+  }
+
+  private void applyBindings(PopupDiscovery.Bindings bindings, SharedPreferences guard) {
+    profile = bindings.search();
+    if (profile != null && !installSearch(profile)) profile = null;
+    boolean campaignInstalled = bindings.campaign() != null && installCampaign(bindings.campaign());
+    if (profile == null && !campaignInstalled)
+      throw new IllegalStateException("No popup hook installed");
+    String hints = collectHookHints(profile, campaignInstalled ? bindings.campaign() : null);
+    if (!hints.isEmpty()) {
+      guard.edit().putString("hook_classes", hints).commit();
+    }
+    installed = true;
+    report(enabled ? "ready" : "off");
+    log("READY api=102 build=" + BuildConfig.BUILD_TOKEN);
+    Runnable callback = onInstalledCallback;
+    onInstalledCallback = null;
+    if (callback != null) callback.run();
+  }
+
+  private static String collectHookHints(
+      PopupDiscovery.Profile search, PopupDiscovery.CampaignProfile campaign) {
+    LinkedHashSet<String> names = new LinkedHashSet<>();
+    if (search != null) {
+      names.add(search.popup().getName());
+      names.add(search.gate().getDeclaringClass().getName());
+    }
+    if (campaign != null) {
+      names.add(campaign.filter().getDeclaringClass().getName());
+    }
+    return String.join("\n", names);
+  }
+
+  private static List<String> parseHookHints(String stored) {
+    if (stored == null || stored.isBlank()) return List.of();
+    List<String> result = new ArrayList<>();
+    for (String line : stored.split("\n")) {
+      String trimmed = line.trim();
+      if (!trimmed.isEmpty()) result.add(trimmed);
+    }
+    return result;
+  }
+
+  private static ThreadPoolExecutor createDiscoveryExecutor() {
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(
+            1,
+            1,
+            10L,
+            TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(),
+            task -> {
+              Thread thread = new Thread(task, "SimejiCleanDiscovery");
+              thread.setDaemon(true);
+              return thread;
+            });
+    executor.allowCoreThreadTimeOut(true);
+    return executor;
   }
 
   private boolean installSearch(PopupDiscovery.Profile search) {
@@ -339,11 +479,16 @@ public class HookEntry extends XposedModule {
         return config;
       }
     }
-    try (var cursor =
-        context.getContentResolver().query(ConfigProvider.URI, null, null, null, null)) {
-      if (cursor == null || !cursor.moveToFirst())
-        throw new IllegalStateException("Configuration unavailable");
-      return new ConfigSnapshot(cursor.getInt(0) != 0, cursor.getLong(1));
+    try (ContentProviderClient client =
+        context.getContentResolver().acquireUnstableContentProviderClient(ConfigProvider.URI)) {
+      if (client == null) throw new IllegalStateException("Configuration unavailable");
+      try (var cursor = client.query(ConfigProvider.URI, null, null, null, null)) {
+        if (cursor == null || !cursor.moveToFirst())
+          throw new IllegalStateException("Configuration unavailable");
+        return new ConfigSnapshot(cursor.getInt(0) != 0, cursor.getLong(1));
+      }
+    } catch (RemoteException error) {
+      throw new IllegalStateException("Configuration unavailable", error);
     }
   }
 
@@ -387,9 +532,16 @@ public class HookEntry extends XposedModule {
         nextStatusRetry = now + 5000;
         return;
       }
-      context.getContentResolver().call(ConfigProvider.URI, "status", null, data);
+      try (ContentProviderClient client =
+          context.getContentResolver().acquireUnstableContentProviderClient(ConfigProvider.URI)) {
+        if (client == null) {
+          nextStatusRetry = now + 5000;
+          return;
+        }
+        client.call("status", null, data);
+      }
       deliveredStatus = state;
-    } catch (RuntimeException ignored) {
+    } catch (RemoteException | RuntimeException ignored) {
       nextStatusRetry = now + 5000;
     }
   }

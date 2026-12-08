@@ -18,7 +18,8 @@ public final class SimejiCleanApplication extends Application {
   @Override
   public void onCreate() {
     super.onCreate();
-    local = getSharedPreferences("config", MODE_PRIVATE);
+    // Direct Boot 中に ConfigProvider 経由で起動されてもクラッシュしないよう DE ストレージを使用する。
+    local = ConfigStorage.config(this);
     XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
       @Override
       public void onServiceBind(XposedService bound) {
@@ -57,11 +58,17 @@ public final class SimejiCleanApplication extends Application {
   }
 
   SharedPreferences localConfig() {
+    local = ConfigStorage.config(this);
     return local;
   }
 
+  SharedPreferences localStatus() {
+    return ConfigStorage.status(this);
+  }
+
   boolean saveConfig(ConfigSnapshot next) {
-    if (remote == null && local.getBoolean(SYNCED, false)) return false;
+    SharedPreferences currentLocal = localConfig();
+    if (remote == null && currentLocal.getBoolean(SYNCED, false)) return false;
     try {
       if (remote != null && !next.publish(remote)) return false;
       storeLocal(next);
@@ -73,8 +80,12 @@ public final class SimejiCleanApplication extends Application {
   }
 
   private void storeLocal(ConfigSnapshot config) {
-    local.edit().putBoolean("enabled", config.enabled()).putLong("epoch", config.epoch())
-        .putBoolean(SYNCED, remote != null).apply();
+    localConfig()
+        .edit()
+        .putBoolean("enabled", config.enabled())
+        .putLong("epoch", config.epoch())
+        .putBoolean(SYNCED, remote != null)
+        .commit();
     getContentResolver().notifyChange(ConfigProvider.URI, null);
   }
 }

@@ -28,9 +28,11 @@ class LiveHookEntry : HookEntry() {
         val oldHooks = param.oldHookHandles
         Handler(Looper.getMainLooper()).post {
             restoreInputMethod(keyboard)
-            if (!bootstrap(context, loader, context.applicationInfo)) return@post
-            oldHooks.forEach { it.unhook() }
-            HookEntry.log("ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}")
+            // キャッシュヒット時は即座に、キャッシュミス時はバックグラウンド解析完了後に旧フックを解除する。
+            bootstrap(context, loader, context.applicationInfo) {
+                oldHooks.forEach { it.unhook() }
+                HookEntry.log("ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}")
+            }
         }
     }
 }

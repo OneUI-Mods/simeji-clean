@@ -28,7 +28,8 @@ public final class ConfigProvider extends ContentProvider {
   @Override
   public Cursor query(Uri u, String[] p, String s, String[] a, String sort) {
     authorize();
-    var prefs = getContext().getSharedPreferences("config", 0);
+    // Direct Boot 中でもロック解除前の IME から安全に設定を読み取れるよう DE ストレージを参照する。
+    var prefs = ConfigStorage.config(getContext());
     MatrixCursor c = new MatrixCursor(new String[] {"enabled", "epoch"});
     c.addRow(new Object[] {prefs.getBoolean("enabled", true) ? 1 : 0, prefs.getLong("epoch", 0)});
     return c;
@@ -39,7 +40,7 @@ public final class ConfigProvider extends ContentProvider {
     authorize();
     if (!"status".equals(method) || data == null)
       throw new IllegalArgumentException("Unknown method");
-    var p = getContext().getSharedPreferences("status", 0);
+    var p = ConfigStorage.status(getContext());
     String value = data.getString("state", "error");
     if (!java.util.Set.of("ready", "blocked", "off", "unsupported", "error", "protected")
         .contains(value)) throw new IllegalArgumentException("Unknown status");
@@ -49,7 +50,7 @@ public final class ConfigProvider extends ContentProvider {
         .putLong("boot", System.currentTimeMillis() - SystemClock.elapsedRealtime())
         .putLong("time", SystemClock.elapsedRealtime())
         .putInt("pid", Binder.getCallingPid())
-        .apply();
+        .commit();
     long identity = Binder.clearCallingIdentity();
     try {
       getContext().getContentResolver().notifyChange(STATUS_URI, null);

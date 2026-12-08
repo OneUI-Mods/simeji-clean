@@ -2,6 +2,7 @@ package net.ryuya_dev.simejiclean;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
 import android.widget.PopupWindow;
 import java.io.File;
 import java.lang.reflect.*;
@@ -14,8 +15,11 @@ import org.jf.dexlib2.*;
 import org.jf.dexlib2.iface.ClassDef;
 import org.json.*;
 
-/** APK-directory-keyed discovery cache; class names are results, not built-in hook targets. */
+/** APK・モジュール版・OS フィンガープリント連動の探索キャッシュ。 */
 final class PopupDiscovery {
+  private static final int SCHEMA_VERSION = 3;
+  private static final String PREFS_NAME = "net.ryuya_dev.simejiclean.discovery";
+
   record Profile(
       Class<?> popup,
       Method gate,
@@ -33,7 +37,9 @@ final class PopupDiscovery {
 
   record Bindings(Profile search, CampaignProfile campaign) {}
 
-  static Bindings load(Context context, ClassLoader loader, ApplicationInfo app) throws Exception {
+  private record TargetInputs(int searchLayout, int campaignLayout, List<String> apks, String key) {}
+
+  private static TargetInputs resolveInputs(Context context, ApplicationInfo app) throws Exception {
     var resources = context.getResources();
     int searchLayout = resources.getIdentifier("layout_sug_view_container", "layout", app.packageName);
     int campaignLayout = resources.getIdentifier("dialog_by_operate", "layout", app.packageName);
@@ -42,30 +48,50 @@ final class PopupDiscovery {
     List<String> apks = new ArrayList<>();
     apks.add(app.sourceDir);
     if (app.splitSourceDirs != null) apks.addAll(Arrays.asList(app.splitSourceDirs));
-    String key = key(apks, searchLayout, campaignLayout);
-    var cache =
-        context
-            .createDeviceProtectedStorageContext()
-            .getSharedPreferences("net.ryuya_dev.simejiclean.discovery", 0);
-    if (key.equals(cache.getString("key", ""))) {
-      try {
-        JSONObject evidence = new JSONObject(cache.getString("evidence", ""));
-        JSONObject search = evidence.optJSONObject("search");
-        JSONObject campaign = evidence.optJSONObject("campaign");
-        Bindings bindings = new Bindings(
-            search != null ? resolve(decode(search), loader) : null,
-            campaign != null ? resolveCampaign(decodeCampaign(campaign), loader) : null);
-        if (bindings.search() == null && bindings.campaign() == null)
-          throw new IllegalStateException("Empty popup cache");
-        HookEntry.log("DISCOVERY_CACHE_HIT");
-        return bindings;
-      } catch (Exception | LinkageError error) {
-        cache.edit().clear().apply();
-        HookEntry.log("DISCOVERY_CACHE_REJECTED");
-      }
+    String key =
+        buildCacheKey(
+            BuildConfig.VERSION_CODE, Build.FINGERPRINT, apks, searchLayout, campaignLayout);
+    return new TargetInputs(searchLayout, campaignLayout, apks, key);
+  }
+
+  /**
+   * 既存の有効キャッシュのみを高速に読み込む（DEX 走査は一切行わない）。
+   *
+   * <p>IME メインスレッドの ANR を防ぐため、キャッシュミス時は即座に {@code null} を返す。
+   */
+  static Bindings loadCached(Context context, ClassLoader loader, ApplicationInfo app)
+      throws Exception {
+    TargetInputs inputs = resolveInputs(context, app);
+    var cache = context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS_NAME, 0);
+    if (!inputs.key().equals(cache.getString("key", ""))) return null;
+    try {
+      JSONObject evidence = new JSONObject(cache.getString("evidence", ""));
+      JSONObject search = evidence.optJSONObject("search");
+      JSONObject campaign = evidence.optJSONObject("campaign");
+      Bindings bindings =
+          new Bindings(
+              search != null ? resolve(decode(search), loader) : null,
+              campaign != null ? resolveCampaign(decodeCampaign(campaign), loader) : null);
+      if (bindings.search() == null && bindings.campaign() == null)
+        throw new IllegalStateException("Empty popup cache");
+      HookEntry.log("DISCOVERY_CACHE_HIT");
+      return bindings;
+    } catch (Exception | LinkageError error) {
+      cache.edit().clear().commit();
+      HookEntry.log("DISCOVERY_CACHE_REJECTED");
+      return null;
     }
+  }
+
+  /**
+   * バックグラウンドスレッド専用：全 APK の DEX を解析してキャッシュへ同期保存する。
+   */
+  static Bindings discoverAndCache(Context context, ClassLoader loader, ApplicationInfo app)
+      throws Exception {
+    TargetInputs inputs = resolveInputs(context, app);
+    var cache = context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS_NAME, 0);
     List<ClassDef> classes = new ArrayList<>();
-    for (String apk : apks) {
+    for (String apk : inputs.apks()) {
       boolean dex;
       try (ZipFile zip = new ZipFile(apk)) {
         dex =
@@ -77,19 +103,29 @@ final class PopupDiscovery {
       for (String entry : container.getDexEntryNames())
         classes.addAll(container.getEntry(entry).getDexFile().getClasses());
     }
-    var searchEvidence = optional("search", () -> DexPopupDiscovery.find(classes, searchLayout));
-    var campaignEvidence = optional("campaign", () -> CampaignPopupDiscovery.find(classes, campaignLayout));
-    Profile search = searchEvidence == null ? null :
-        optional("search", () -> resolve(searchEvidence, loader));
-    CampaignProfile campaign = campaignEvidence == null ? null :
-        optional("campaign", () -> resolveCampaign(campaignEvidence, loader));
+    var searchEvidence =
+        optional("search", () -> DexPopupDiscovery.find(classes, inputs.searchLayout()));
+    var campaignEvidence =
+        optional("campaign", () -> CampaignPopupDiscovery.find(classes, inputs.campaignLayout()));
+    Profile search =
+        searchEvidence == null ? null : optional("search", () -> resolve(searchEvidence, loader));
+    CampaignProfile campaign =
+        campaignEvidence == null
+            ? null
+            : optional("campaign", () -> resolveCampaign(campaignEvidence, loader));
     if (search == null && campaign == null) throw new IllegalStateException("No supported popups");
     JSONObject evidence = new JSONObject();
     if (search != null) evidence.put("search", encode(searchEvidence));
     if (campaign != null) evidence.put("campaign", encodeCampaign(campaignEvidence));
-    cache.edit().putString("key", key).putString("evidence", evidence.toString()).apply();
+    // 解析結果の欠落を防ぐため同期 commit() で永続化する。
+    cache.edit().putString("key", inputs.key()).putString("evidence", evidence.toString()).commit();
     HookEntry.log("DISCOVERY_FOUND search=" + (search != null) + " campaign=" + (campaign != null));
     return new Bindings(search, campaign);
+  }
+
+  static Bindings load(Context context, ClassLoader loader, ApplicationInfo app) throws Exception {
+    Bindings cached = loadCached(context, loader, app);
+    return cached != null ? cached : discoverAndCache(context, loader, app);
   }
 
   private static <T> T optional(String name, Callable<T> action) {
@@ -101,9 +137,28 @@ final class PopupDiscovery {
     }
   }
 
-  private static String key(List<String> apks, int searchLayout, int campaignLayout) throws Exception {
-    StringBuilder text = new StringBuilder("schema=2;search=").append(searchLayout)
-        .append(";campaign=").append(campaignLayout);
+  /**
+   * モジュール版・OS フィンガープリント・レイアウト ID・全 APK の DEX メタデータから
+   * キャッシュキーを生成する。
+   */
+  static String buildCacheKey(
+      int moduleVersionCode,
+      String fingerprint,
+      List<String> apks,
+      int searchLayout,
+      int campaignLayout)
+      throws Exception {
+    StringBuilder text =
+        new StringBuilder("schema=")
+            .append(SCHEMA_VERSION)
+            .append(";mod=")
+            .append(moduleVersionCode)
+            .append(";fp=")
+            .append(fingerprint == null ? "" : fingerprint)
+            .append(";search=")
+            .append(searchLayout)
+            .append(";campaign=")
+            .append(campaignLayout);
     for (String path : apks) {
       File file = new File(path);
       text.append('\n')
@@ -127,10 +182,10 @@ final class PopupDiscovery {
               .append(e.getSize());
       }
     }
-    return android.util.Base64.encodeToString(
+    byte[] digest =
         MessageDigest.getInstance("SHA-256")
-            .digest(text.toString().getBytes(StandardCharsets.UTF_8)),
-        android.util.Base64.NO_WRAP);
+            .digest(text.toString().getBytes(StandardCharsets.UTF_8));
+    return Base64.getEncoder().encodeToString(digest);
   }
 
   private static Profile resolve(DexPopupDiscovery.Evidence evidence, ClassLoader loader)

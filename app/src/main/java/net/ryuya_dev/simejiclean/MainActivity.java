@@ -105,7 +105,7 @@ public final class MainActivity extends AppCompatActivity {
     toggle.setText(R.string.enabled);
     toggle.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
     toggle.setMinHeight(dp(56));
-    toggle.setChecked(getSharedPreferences("config", 0).getBoolean("enabled", true));
+    toggle.setChecked(application.localConfig().getBoolean("enabled", true));
     settings.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
     TextView scope = text(R.string.scope, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
     scope.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
@@ -229,8 +229,8 @@ public final class MainActivity extends AppCompatActivity {
 
   private void updateStatus() {
     if (status == null || isDestroyed()) return;
-    boolean on = getSharedPreferences("config", 0).getBoolean("enabled", true);
-    var p = getSharedPreferences("status", 0);
+    boolean on = application.localConfig().getBoolean("enabled", true);
+    var p = application.localStatus();
     long boot = System.currentTimeMillis() - SystemClock.elapsedRealtime();
     String state =
         Math.abs(p.getLong("boot", 0) - boot) < 10000

@@ -2,6 +2,9 @@ package net.ryuya_dev.simejiclean;
 
 import static org.junit.Assert.*;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.Test;
 
 public class StartupGuardTest {
@@ -53,5 +56,70 @@ public class StartupGuardTest {
   @Test
   public void latchedProtectionSurvivesStableSessionAndReboot() {
     assertTrue(StartupGuard.next(3, true, true, false, false).blocked());
+  }
+
+  @Test
+  public void fingerprintAndVersionUpdatesResetGeneration() {
+    assertTrue(StartupGuard.sameGeneration(16, 16, 100L, 100L, "fp-1", "fp-1", 5L, 5L));
+    assertFalse(StartupGuard.sameGeneration(16, 17, 100L, 100L, "fp-1", "fp-1", 5L, 5L));
+    assertFalse(StartupGuard.sameGeneration(16, 16, 100L, 101L, "fp-1", "fp-1", 5L, 5L));
+    assertFalse(StartupGuard.sameGeneration(16, 16, 100L, 100L, "fp-1", "fp-2", 5L, 5L));
+    assertFalse(StartupGuard.sameGeneration(16, 16, 100L, 100L, "fp-1", "fp-1", 5L, 6L));
+  }
+
+  @Test
+  public void javaCrashWithModuleOrPopupTraceIsCounted() {
+    String moduleTrace =
+        "java.lang.RuntimeException: boom\n"
+            + "\tat net.ryuya_dev.simejiclean.HookEntry.installSearch(HookEntry.java:260)\n";
+    String popupHintTrace =
+        "java.lang.NullPointerException\n"
+            + "\tat obfuscated.PopupManager.gate(SourceFile:42)\n";
+
+    assertTrue(
+        StartupGuard.shouldCountCrash(true, false, 400, moduleTrace, List.of()));
+    assertTrue(
+        StartupGuard.shouldCountCrash(
+            true, false, 200, popupHintTrace, List.of("obfuscated.PopupManager")));
+  }
+
+  @Test
+  public void unrelatedHostJavaCrashIsNotMiscounted() {
+    String hostOnlyTrace =
+        "java.lang.IllegalStateException: analytics worker failed\n"
+            + "\tat com.adamrocker.android.input.simeji.analytics.Uploader.run(Uploader.java:88)\n"
+            + "\tat java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)\n";
+
+    assertFalse(
+        StartupGuard.shouldCountCrash(
+            true, false, 400, hostOnlyTrace, List.of("obfuscated.PopupManager")));
+    assertFalse(
+        StartupGuard.shouldCountCrash(
+            true, false, 200, hostOnlyTrace, List.of("obfuscated.PopupManager")));
+  }
+
+  @Test
+  public void nativeOrTracelessCrashCountsOnlyForegroundImportance() {
+    // ネイティブクラッシュはフォアグラウンド相当（<= 230）のみカウントする
+    assertTrue(StartupGuard.shouldCountCrash(false, true, 100, null, List.of()));
+    assertTrue(StartupGuard.shouldCountCrash(false, true, 230, null, List.of()));
+    assertFalse(StartupGuard.shouldCountCrash(false, true, 300, null, List.of()));
+    assertFalse(StartupGuard.shouldCountCrash(false, true, 400, null, List.of()));
+
+    // トレース取得不可の Java クラッシュも同様にフォアグラウンドのみカウントする
+    assertTrue(StartupGuard.shouldCountCrash(true, false, 200, null, List.of()));
+    assertFalse(StartupGuard.shouldCountCrash(true, false, 400, "", List.of()));
+  }
+
+  @Test
+  public void traceSnippetReadsUtf8AndHandlesNull() {
+    assertNull(StartupGuard.readTraceSnippet(null));
+    var stream =
+        new ByteArrayInputStream(
+            "Exception\n\tat net.ryuya_dev.simejiclean.HookEntry.x(HookEntry.java:1)"
+                .getBytes(StandardCharsets.UTF_8));
+    String text = StartupGuard.readTraceSnippet(stream);
+    assertNotNull(text);
+    assertTrue(text.contains("net.ryuya_dev.simejiclean.HookEntry"));
   }
 }
