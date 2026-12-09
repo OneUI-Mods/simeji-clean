@@ -106,7 +106,7 @@ final class StartupGuard {
         remaining -= count;
       }
       if (out.size() == 0) return null;
-      return out.toString(StandardCharsets.UTF_8);
+      return new String(out.toByteArray(), StandardCharsets.UTF_8);
     } catch (IOException | RuntimeException ignored) {
       return null;
     }
