@@ -33,9 +33,21 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.2.9"
+        versionCode = 18
+        versionName = "0.2.10"
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
+        ndk {
+            // 実機 Galaxy (64bit arm64-v8a) 専用のため不要 ABI を除外
+            abiFilters += "arm64-v8a"
+        }
+    }
+    androidResources {
+        // 自アプリが提供する全ロケール（英語・日本語・韓国語・簡体字中国語・繁体字中国語）を保持
+        localeFilters += listOf("en", "ja", "ko", "b+zh+Hans", "b+zh+Hant")
+    }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     signingConfigs {
         if (!distributionProperties.isEmpty)
@@ -49,15 +61,40 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            // 未到達のライブラリコードのみ除去し、モジュール本体およびリフレクション契約はすべて保持する。
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("distribution")
+            vcsInfo { include = false }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    packaging {
+        jniLibs {
+            // Xposed/Vector ロードおよび 16KiB アライメント維持のため非圧縮 STORED 配置を維持
+            useLegacyPackaging = false
+        }
+        resources {
+            // libxposed メタデータ (META-INF/xposed/**) と assets/** 以外の不要メタデータを除外
+            excludes += listOf(
+                "DebugProbesKt.bin",
+                "kotlin/**",
+                "META-INF/*.version",
+                "META-INF/androidx/**",
+                "META-INF/services/kotlinx.*",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/DEPENDENCIES",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/*.kotlin_module",
+                "kotlin-tooling-metadata.json",
+                "META-INF/com/android/build/gradle/app-metadata.properties",
+            )
+        }
     }
     lint { abortOnError = true }
 }
