@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import com.google.android.material.color.DynamicColors;
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
 
@@ -18,6 +19,7 @@ public final class SimejiCleanApplication extends Application {
   @Override
   public void onCreate() {
     super.onCreate();
+    DynamicColors.applyToActivitiesIfAvailable(this);
     // Direct Boot 中に ConfigProvider 経由で起動されてもクラッシュしないよう DE ストレージを使用する。
     local = ConfigStorage.config(this);
     XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {

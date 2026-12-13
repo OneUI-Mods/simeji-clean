@@ -14,7 +14,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.*;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
-import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -46,7 +45,6 @@ public final class MainActivity extends AppCompatActivity {
 
   @Override
   public void onCreate(Bundle state) {
-    DynamicColors.applyToActivityIfAvailable(this);
     super.onCreate(state);
     application = (SimejiCleanApplication) getApplication();
     EdgeToEdge.enable(this);
