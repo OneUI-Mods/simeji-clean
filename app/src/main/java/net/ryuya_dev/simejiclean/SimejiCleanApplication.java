@@ -1,6 +1,8 @@
 package net.ryuya_dev.simejiclean;
 
 import android.app.Application;
+import android.content.Context;
+import com.google.android.material.color.DynamicColorsOptions;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,10 +18,25 @@ public final class SimejiCleanApplication extends Application {
   private SharedPreferences remote;
   private XposedService service;
 
+  static boolean isMaterialYouSupported() {
+    return DynamicColors.isDynamicColorAvailable();
+  }
+
+  static boolean isMaterialYouEnabled(Context context) {
+    return context.getSharedPreferences("app_ui", MODE_PRIVATE).getBoolean("dynamic", true);
+  }
+
+  static void setMaterialYouEnabled(Context context, boolean enabled) {
+    context.getSharedPreferences("app_ui", MODE_PRIVATE).edit().putBoolean("dynamic", enabled).apply();
+  }
+
   @Override
   public void onCreate() {
     super.onCreate();
-    DynamicColors.applyToActivitiesIfAvailable(this);
+    DynamicColors.applyToActivitiesIfAvailable(
+        this, new DynamicColorsOptions.Builder()
+            .setPrecondition((activity, theme) -> isMaterialYouEnabled(this))
+            .build());
     // Direct Boot 中に ConfigProvider 経由で起動されてもクラッシュしないよう DE ストレージを使用する。
     local = ConfigStorage.config(this);
     XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {

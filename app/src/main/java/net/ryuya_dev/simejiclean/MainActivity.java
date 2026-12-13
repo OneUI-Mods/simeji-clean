@@ -155,6 +155,17 @@ public final class MainActivity extends AppCompatActivity {
                 } catch (ActivityNotFoundException ignored) {
                 }
               });
+    getLayoutInflater().inflate(R.layout.material_you, other, true);
+    MaterialSwitch colors = requireViewById(R.id.dynamic_ui);
+    boolean supported = SimejiCleanApplication.isMaterialYouSupported();
+    colors.setEnabled(supported);
+    colors.setChecked(supported && SimejiCleanApplication.isMaterialYouEnabled(this));
+    TextView colorSummary = requireViewById(R.id.material_you_description);
+    colorSummary.setText(supported ? R.string.material_you_summary : R.string.material_you_unavailable);
+    colors.setOnCheckedChangeListener((button, enabled) -> {
+      SimejiCleanApplication.setMaterialYouEnabled(this, enabled);
+      recreate();
+    });
     button(R.string.licenses, other)
         .setOnClickListener(v -> startActivity(new Intent(this, LicensesActivity.class)));
     TextView privacy = text(R.string.privacy, com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
