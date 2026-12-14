@@ -2,50 +2,66 @@
 
 [日本語](README.md) · English
 
-Hide automatic keyboard campaigns, such as the conversion quiz, and the promotional panel shown in Google Play search. Normal keys, skins, conversion suggestions, and manually opened emoji and stamp panels remain available.
+Simeji Clean is an Xposed module that hides automatic campaign popups (such as the conversion quiz) when the keyboard opens. It also hides the ad panel Simeji displays in Google Play Store search.
 
-With Vector preferences set up, filtering starts automatically in Simeji even when the companion app is stopped.
+Normal keys, skins, conversion suggestions, and manually opened emoji, sticker, and kaomoji panels remain available.
+
+**v0.2.12** (`versionCode 20`) · Android 12 or later (`minSdk 31`) · Targets Android 16 (`targetSdk 36`)
 
 ## Features
 
-- Toggle ad-panel filtering on or off in the app; settings are saved via Vector preferences and applied automatically in Simeji.
-- Status cards showing ready, blocked, unverified, unsupported, and crash-protection states.
-- Dynamic target discovery from layout references and behavior relationships, cached for the same APK and refreshed automatically after a target update. Falls back to stock behavior when targets are missing or ambiguous.
-- Applies only to Simeji's IME service process and detaches immediately from non-IME helper processes and unrelated packages to avoid holding unused hooks or memory across hot reloads.
-- Built-in reload action for Simeji (uses optional root permission to restart only Simeji without switching away if Simeji is active; settings and hooks still work without granting root).
-- Crash protection with automatic reset on module or host updates, plus manual reset from the app.
-- Material 3 UI with system light/dark theme, dynamic color, and Japanese, English, Korean, Simplified Chinese, and Traditional Chinese translations.
+- Use the **Hide promotions** switch to turn filtering on or off. Vector saves the setting, and Simeji applies it automatically even when Simeji Clean is closed.
+- The status card uses an icon and a message to show when the module is ready, an ad was blocked, the hook is unconfirmed, the Simeji version is unsupported, or crash protection is active.
+- **Reload Simeji** restarts only Simeji. If Simeji was active, it becomes active again after the restart. If another keyboard was selected, it stays selected.
+- All screens share a Material 3 color scheme that follows the system light or dark mode. On supported devices, turn on **Material You** in the app to apply dynamic colors based on your wallpaper. The standard blue theme is used when the switch is off or the device does not support dynamic colors.
+- The app supports English, Japanese, Korean, Simplified Chinese, and Traditional Chinese. It uses the system language by default. On Android 13 or later, you can open language settings from the app.
+- The full-screen **Open-source licenses** view (`LicensesActivity`) brings together the full text of the app’s MIT License and the licenses of bundled and referenced libraries. Search by name, license, or ID and copy the license text or attribution notices.
 
 ## Requirements
 
-- Android 12 (API 31) or later with a libxposed API 102 framework such as Vector (legacy API 82 is not supported).
-- A supported version of Simeji (`com.adamrocker.android.input.simeji`).
+- A 64-bit Arm device (`arm64-v8a`) running Android 12 or later.
+- A framework such as Vector that supports modern libxposed API 102. Legacy API 82 is unsupported.
+- Simeji (`com.adamrocker.android.input.simeji`). The on-device analysis used 23.7 (`versionCode 968`). The [initial device testing notes](docs/testing.md) cover 23.6.1 (`versionCode 966`).
+
+Installing the APK alone on a standard unrooted device is insufficient. Simeji Clean requests root access (`su`) at startup only for the reload button. Settings and hooks still work if you decline.
 
 ## Installation
 
-1. Install the signed APK from [Releases](https://github.com/OneUI-Mods/simeji-clean/releases) and **open Simeji Clean once**.
-2. Enable the module in Vector and select **only Simeji** as its scope.
-3. Reload Simeji and open Google Play search. No device or soft reboot is required.
-4. Confirm the status in the app and verify that the promotional panel no longer appears.
+1. Install the signed release APK from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/simeji-clean/releases) and **open Simeji Clean once**.
+2. Enable Simeji Clean in Vector and select **only Simeji** as its scope. There’s no need to add the Play Store, SystemUI, Android System, or other apps that accept keyboard input.
+3. Reload Simeji and open Play Store search. No device reboot or soft reboot is required.
+4. Check the status card in Simeji Clean and verify that the white ad panel no longer appears above the keyboard.
 
-Play Store, SystemUI, Android System, and other apps do not need to be added to the scope. Dynamic discovery does not guarantee compatibility with every future update.
+If the settings are unavailable just after installation or an update, reopen Simeji Clean and bring up the keyboard again. The module retries loading the settings when input starts.
 
 ## Moving from v0.2.0
 
-Version 0.2.1 restores the application ID used by v0.1.x, `net.ryuya_dev.simejiclean`. Version 0.2.0 (`dev.ryuya.simejiclean`) installs separately. If you used v0.2.0, configure the settings again in the new app.
+Starting with v0.2.1, the application ID is `net.ryuya_dev.simejiclean`, the same as in v0.1.x. The new version installs separately from v0.2.0, so you need to configure it again.
 
-1. In Vector, disable v0.2.0 (`dev.ryuya.simejiclean`).
-2. Install and open the new APK, then enable the new module with Simeji as its only scope.
-3. Reload Simeji. After confirming the new module works, uninstall the old app.
+1. Disable v0.2.0 (`dev.ryuya.simejiclean`) in Vector.
+2. Install and open the new APK, then enable the new version in Vector with only Simeji in its scope.
+3. Reload Simeji. After confirming the new version works, uninstall the old one.
 
-## Recovery and privacy
+## Disabling and recovery
 
-Disable the app's switch or disable the module in Vector, then reload Simeji to stop filtering. System partitions, the Simeji APK, and existing ad settings are not modified.
+To stop filtering, turn off **Hide promotions**. You can also disable the module in Vector and reload Simeji. The module leaves system partitions, the Simeji APK, and existing ad settings unchanged.
 
-If 3 consecutive Java or native crashes in Simeji are confirmed within a short window, hooks are paused on the next launch. Crash protection resets automatically when Simeji Clean or Simeji is updated, or you can reset it manually in the app and reload Simeji. Ordinary force-stops are not counted as crashes.
+Crash protection (`StartupGuard`) uses the exit reason, process importance, and available stack traces to decide which Java or native crashes in Simeji to count. Three consecutive qualifying crashes in a short period pause hooks on the next launch. Ordinary force-stops do not count. This protection cannot prevent all system-wide boot loops.
 
-This module does not block network traffic, does not collect or log typed text or suggestions, and requests no network permission.
+Updating Simeji Clean or Simeji automatically resets crash protection. To resume manually, tap **Reset crash protection** in the app and reload Simeji.
+
+## Compatibility, limitations, and privacy
+
+- **Dynamic analysis** — `PopupDiscovery` uses dexlib2 (`org.smali:dexlib2:2.5.2`) to identify hook targets in Simeji’s APK from layout references, types, code patterns, and call relationships. It reuses cached results for the same APK and repeats the analysis after an update.
+- **Compatibility** — If the evidence is insufficient or multiple candidates remain, the module leaves the affected popup to Simeji’s default behavior. It also falls back to default behavior when settings are unavailable. Compatibility with every future update is not guaranteed.
+- **Startup** — Device-encrypted (DE) storage keeps `ConfigStorage` settings and status, the `PopupDiscovery` cache, and `StartupGuard` protection state available before the first unlock after a reboot (Direct Boot). UTF-8 decoding of crash traces works on Android 12 (API 31).
+- **Process scope** — Hooks run only in Simeji’s keyboard (IME) process. The module detaches immediately from non-IME helper processes and unrelated packages.
+- **Privacy** — The module identifies the Play Store solely by the package name of the app receiving input. It never collects or logs typed text or conversion suggestions. It does not block network traffic or request network permission.
 
 ## Development and licensing
 
-The application is MIT licensed. Dependency licenses and notices are available in the app. See [testing notes (Japanese)](docs/testing.md), [development (Japanese)](docs/development.md), [build environment](docs/build-environment.md), and [signed release packaging](docs/releasing.md). Signing keys and third-party APKs are not included in the source repository.
+The release APK targets only the `arm64-v8a` ABI and uses R8 to shrink code and resources. The build uses `localeFilters` to keep only the five supported locales (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`) and excludes unnecessary metadata. These optimizations reduce APK size and DEX memory use in the Simeji process.
+
+Simeji Clean is released under the [MIT License](LICENSE). Signing keys and third-party APKs are not included in the repository.
+
+[Development and analysis](docs/development.md) · [Build environment](docs/build-environment.md) · [Signed release packaging](docs/releasing.md)
