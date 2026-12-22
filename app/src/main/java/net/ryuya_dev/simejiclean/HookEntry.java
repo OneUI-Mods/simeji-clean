@@ -8,6 +8,7 @@ import android.inputmethodservice.InputMethodService;
 import android.os.*;
 import android.provider.Settings;
 import android.view.inputmethod.EditorInfo;
+import dev.ryuya.xposedkit.AutoDeoptSession;
 import io.github.libxposed.api.*;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Executable;
@@ -17,12 +18,14 @@ import java.util.concurrent.*;
 
 public class HookEntry extends XposedModule {
   private static final String GUARD_PREFS = "net.ryuya_dev.simejiclean.guard";
+  private final SimejiCrashGuard crashGuard = new SimejiCrashGuard();
   private Context context;
   private volatile boolean enabled, failed, protectedMode, retired;
   private boolean installed, initializing, scanning;
   private int discoveryGeneration;
   private Runnable onInstalledCallback;
   private volatile ClassLoader hostLoader;
+  private volatile AutoDeoptSession deoptSession;
   private ContentObserver observer;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ThreadPoolExecutor discoveryExecutor = createDiscoveryExecutor();
@@ -107,12 +110,20 @@ public class HookEntry extends XposedModule {
       }
       context = c;
       hostLoader = loader;
+      AutoDeoptSession previous = deoptSession;
+      if (previous != null) previous.retire();
+      // 呼び出し元の探索は既存の dexlib2 に任せ、第1層のリフレクションだけを使う。
+      deoptSession =
+          new AutoDeoptSession(
+              this, loader, null, BuildConfig.VERSION_CODE, "simeji_clean_layer1", "SimejiClean");
       Class<?> service = Class.forName(selected.name, false, loader);
       if (!InputMethodService.class.isAssignableFrom(service))
         throw new IllegalStateException("IME service changed");
       Method start = service.getMethod("onStartInputView", EditorInfo.class, boolean.class);
       if (!ModernHook.deoptimize(start))
         throw new IllegalStateException("IME callback unavailable");
+      deoptSession.record(start);
+      deoptSession.deoptimizeClassesSync(service);
       ModernHook.hookMethod(
           start,
           new ModernHook.Callback() {
@@ -145,6 +156,11 @@ public class HookEntry extends XposedModule {
 
   protected final synchronized void retireLiveUpdate() {
     retired = true;
+    AutoDeoptSession session = deoptSession;
+    if (session != null) {
+      session.retire();
+      deoptSession = null;
+    }
     // 進行中のバックグラウンド探索結果を旧世代として破棄できるよう世代番号を進める。
     discoveryGeneration++;
     scanning = false;
@@ -272,6 +288,13 @@ public class HookEntry extends XposedModule {
         report("protected");
         return;
       }
+      if (!crashGuard.beginAttempt(context, BuildConfig.VERSION_CODE, epoch)) {
+        protectedMode = true;
+        onInstalledCallback = null;
+        report("protected");
+        log("CRASH_GUARD_BLOCKED");
+        return;
+      }
       // キャッシュヒット時は即座にフックを適用し、キャッシュミス時のみ専用バックグラウンドで DEX 解析する。
       var cached = PopupDiscovery.loadCached(context, loader, app);
       if (cached != null) {
@@ -347,6 +370,7 @@ public class HookEntry extends XposedModule {
     if (!hints.isEmpty()) {
       guard.edit().putString("hook_classes", hints).commit();
     }
+    crashGuard.markHealthy(context, BuildConfig.VERSION_CODE, epoch);
     installed = true;
     report(enabled ? "ready" : "off");
     log("READY api=102 build=" + BuildConfig.BUILD_TOKEN);
@@ -398,6 +422,9 @@ public class HookEntry extends XposedModule {
   private boolean installSearch(PopupDiscovery.Profile search) {
     try {
       deoptimize(search.gate(), search.callers());
+      deoptSession.record(search.gate());
+      deoptSession.deoptimizeClassesSync(search.gate().getDeclaringClass(), search.popup());
+      deoptSession.deoptimizeSync(search.callers());
       ModernHook.hookMethod(
           search.gate(),
           new ModernHook.Callback() {
@@ -430,6 +457,9 @@ public class HookEntry extends XposedModule {
   private boolean installCampaign(PopupDiscovery.CampaignProfile campaign) {
     try {
       deoptimize(campaign.filter(), campaign.callers());
+      deoptSession.record(campaign.filter());
+      deoptSession.deoptimizeClassesSync(campaign.filter().getDeclaringClass());
+      deoptSession.deoptimizeSync(campaign.callers());
       ModernHook.hookMethod(
           campaign.filter(),
           new ModernHook.Callback() {
