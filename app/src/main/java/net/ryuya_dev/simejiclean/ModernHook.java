@@ -1,32 +1,37 @@
 package net.ryuya_dev.simejiclean;
 
 import android.util.Log;
+import dev.ryuya.xposedkit.HookTransaction;
+import dev.ryuya.xposedkit.HotReloadGate;
 import io.github.libxposed.api.XposedInterface;
+import io.github.libxposed.api.XposedInterface.HookHandle;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.List;
 
-/** Small project-local facade over libxposed API 102's interceptor-chain model. */
+/** libxposed API 102 の呼び出しチェーンを世代ごとのゲートで保護する。 */
 final class ModernHook {
-  private static volatile XposedModule module;
+  private record Attachment(XposedModule module, HotReloadGate gate) {}
+
+  private static volatile Attachment attachment;
 
   private ModernHook() {}
 
-  static void attach(XposedModule value) {
+  static void attach(XposedModule value, HotReloadGate gate) {
     if (value.getApiVersion() < XposedInterface.API_102)
       throw new IllegalStateException("Xposed API 102 is required");
-    module = value;
+    gate.track();
+    attachment = new Attachment(value, gate);
   }
 
   static int apiVersion() {
-    return requireModule().getApiVersion();
+    return requireAttachment().module().getApiVersion();
   }
 
   static String frameworkDescription() {
-    XposedModule current = requireModule();
+    XposedModule current = requireAttachment().module();
     return current.getFrameworkName() + " " + current.getFrameworkVersion();
   }
 
@@ -34,7 +39,7 @@ final class ModernHook {
     return Class.forName(name, false, loader);
   }
 
-  static Handle findAndHookMethod(Class<?> owner, String name, Object... signature) {
+  static HookHandle findAndHookMethod(Class<?> owner, String name, Object... signature) {
     if (signature.length == 0 || !(signature[signature.length - 1] instanceof Callback callback))
       throw new IllegalArgumentException("Last argument must be a callback");
     Class<?>[] parameters = new Class<?>[signature.length - 1];
@@ -48,71 +53,57 @@ final class ModernHook {
     }
   }
 
-  static Handle hookMethod(Executable executable, Callback callback) {
-    XposedInterface.HookHandle handle =
-        requireModule()
-            .hook(executable)
-            .setId("simeji-clean")
-            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-            .intercept(
-                chain -> {
-                  Param param = new Param(chain);
-                  callback.beforeHookedMethod(param);
-                  if (!param.returnEarly) {
-                    try {
-                      param.result = chain.proceed(param.args);
-                    } catch (Throwable t) {
-                      param.throwable = t;
-                    }
-                  }
-                  callback.afterHookedMethod(param);
-                  if (param.throwable != null) throw param.throwable;
-                  return param.result;
-                });
-    return handle::unhook;
+  static HookHandle hookMethod(Executable executable, Callback callback) {
+    return aroundMethod(
+        executable,
+        chain -> {
+          Param param = new Param(chain);
+          callback.beforeHookedMethod(param);
+          if (!param.returnEarly) {
+            try {
+              param.result = chain.proceed(param.args);
+            } catch (Throwable t) {
+              param.throwable = t;
+            }
+          }
+          callback.afterHookedMethod(param);
+          if (param.throwable != null) throw param.throwable;
+          return param.result;
+        });
   }
 
-  interface Around {
-    Object run(XposedInterface.Chain chain) throws Throwable;
+  static HookHandle aroundMethod(Executable executable, XposedInterface.Hooker around) {
+    // 再接続後も登録済みのフックは元の世代のゲートを参照する。
+    Attachment current = requireAttachment();
+    HotReloadGate gate = current.gate();
+    return current.module()
+        .hook(executable)
+        .setId("simeji-clean")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+        .intercept(chain -> LiveHookEntryKt.invokeWithHotReloadGate(gate, chain, around));
   }
 
-  static Handle aroundMethod(Executable executable, Around around) {
-    XposedInterface.HookHandle handle =
-        requireModule()
-            .hook(executable)
-            .setId("simeji-clean")
-            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-            .intercept(around::run);
-    return handle::unhook;
-  }
-
-  static List<Handle> hookAllConstructors(Class<?> owner, Callback callback) {
-    List<Handle> result = new ArrayList<>();
+  static List<HookHandle> hookAllConstructors(Class<?> owner, Callback callback) {
+    HookTransaction transaction = new HookTransaction();
     try {
       for (Constructor<?> constructor : owner.getDeclaredConstructors()) {
         constructor.setAccessible(true);
-        result.add(hookMethod(constructor, callback));
+        transaction.addHook(hookMethod(constructor, callback));
       }
-      return result;
+      return transaction.commit();
     } catch (Throwable t) {
-      for (Handle handle : result) handle.unhook();
-      if (t instanceof RuntimeException runtime) throw runtime;
-      if (t instanceof Error error) throw error;
-      throw new IllegalStateException(t);
+      transaction.rollback();
+      throw t;
     }
   }
 
   static boolean deoptimize(Executable executable) {
-    return requireModule().deoptimize(executable);
+    return requireAttachment().module().deoptimize(executable);
   }
 
   static void log(String message) {
-    XposedModule current = module;
-    if (current != null) current.log(Log.INFO, "SimejiClean", message);
-  }
-
-  interface Handle {
-    void unhook();
+    Attachment current = attachment;
+    if (current != null) current.module().log(Log.INFO, "SimejiClean", message);
   }
 
   abstract static class Callback {
@@ -157,8 +148,8 @@ final class ModernHook {
     }
   }
 
-  private static XposedModule requireModule() {
-    XposedModule current = module;
+  private static Attachment requireAttachment() {
+    Attachment current = attachment;
     if (current == null) throw new IllegalStateException("Modern Xposed module is not attached");
     return current;
   }

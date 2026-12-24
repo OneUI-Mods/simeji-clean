@@ -33,8 +33,8 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.2.13"
+        versionCode = 22
+        versionName = "0.2.14"
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
         ndk {
             // 実機 Galaxy (64bit arm64-v8a) 専用のため不要 ABI を除外
@@ -102,10 +102,11 @@ android {
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
-    implementation("dev.ryuya.xposedkit:xposed-runtime-kit:0.1.0")
+    implementation("dev.ryuya.xposedkit:xposed-runtime-kit:0.2.0")
     implementation("org.smali:dexlib2:2.5.2")
     implementation("com.google.android.material:material:1.14.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("io.github.libxposed:api:102.0.0")
     testImplementation("com.google.guava:guava:33.8.0-android")
 }
 

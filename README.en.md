@@ -6,7 +6,7 @@ Simeji Clean is an Xposed module that hides automatic campaign popups (such as t
 
 Normal keys, skins, conversion suggestions, and manually opened emoji, sticker, and kaomoji panels remain available.
 
-**v0.2.12** (`versionCode 20`) · Android 12 or later (`minSdk 31`) · Targets Android 16 (`targetSdk 36`)
+**v0.2.14** (`versionCode 22`) · Android 12 or later (`minSdk 31`) · Targets Android 16 (`targetSdk 36`)
 
 ## Features
 

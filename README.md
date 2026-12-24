@@ -6,7 +6,7 @@ Simeji Cleanは、キーボードを開くと自動で表示される「変換�
 
 通常のキー、スキン、変換候補のほか、自分で開く絵文字・スタンプ・顔文字のパネルもそのまま使えます。
 
-**v0.2.12**（`versionCode 20`）· Android 12以降（`minSdk 31`）· Android 16対象（`targetSdk 36`）
+**v0.2.14**（`versionCode 22`）· Android 12以降（`minSdk 31`）· Android 16対象（`targetSdk 36`）
 
 ## 機能
 
