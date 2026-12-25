@@ -33,8 +33,8 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.2.14"
+        versionCode = 23
+        versionName = "0.2.15"
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
         ndk {
             // 実機 Galaxy (64bit arm64-v8a) 専用のため不要 ABI を除外
