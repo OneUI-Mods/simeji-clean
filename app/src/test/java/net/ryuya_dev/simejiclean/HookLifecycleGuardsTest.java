@@ -10,17 +10,21 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedInterface.HookHandle;
 import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam;
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam;
+import java.io.File;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public final class HookLifecycleGuardsTest {
   private static final String HOST = ConfigProvider.HOST;
@@ -81,8 +85,7 @@ public final class HookLifecycleGuardsTest {
       AtomicInteger oldCalls = new AtomicInteger();
       boolean installed = state.equals("installed");
       assertEquals(
-          installed,
-          entry.bootstrap(null, null, null, trackCompletion(entry, results, oldCalls)));
+          installed, entry.bootstrap(null, null, null, trackCompletion(entry, results, oldCalls)));
       assertEquals(List.of(installed), results);
       entry.bootstrap(null, null, null, null);
       assertEquals(1, attachCalls.get());
@@ -120,6 +123,57 @@ public final class HookLifecycleGuardsTest {
       assertEquals(1, partialCalls.get());
       assertEquals(1, oldCalls.get());
       assertEquals(List.of(false), results);
+    }
+  }
+
+  @Rule public final TemporaryFolder folder = new TemporaryFolder();
+
+  @Test
+  public void threeHandledFailuresAndNextRestartStayUnsupported() throws Exception {
+    File file = folder.newFile(SimejiCrashGuard.FILE_NAME);
+    for (int startup = 1; startup <= 4; startup++) {
+      HookEntry entry = new HookEntry();
+      var crashGuard = (SimejiCrashGuard) getState(entry, "crashGuard");
+      long time = startup * 1000L;
+      assertTrue(crashGuard.beginAttempt(file, 24, HOST, 7L, time));
+      setState(entry, "scanning", true);
+      List<String> events = new ArrayList<>();
+      var inputHooks = (HookTransaction) getState(entry, "inputHooks");
+      inputHooks.addHook(handle(() -> events.add("ime")));
+      inputHooks.commit();
+      var transaction = new HookTransaction();
+      transaction.addHook(handle(() -> events.add("popup")));
+      setState(
+          entry,
+          "remote",
+          proxy(
+              SharedPreferences.class,
+              (proxy, method, arguments) -> {
+                assertEquals("unregisterOnSharedPreferenceChangeListener", method.getName());
+                events.add("listener");
+                return null;
+              }));
+      // 候補なし・解析例外・登録済みフックなし・結果の配送失敗の順に再起動を模擬する。
+      switch (startup) {
+        case 1 ->
+            entry.completeBackgroundDiscovery(
+                0, null, new IllegalStateException("No supported popups"), transaction);
+        case 2 ->
+            entry.completeBackgroundDiscovery(
+                0, null, new IllegalArgumentException("Invalid DEX"), transaction);
+        case 3 ->
+            entry.completeBackgroundDiscovery(
+                0, new PopupDiscovery.Bindings(null, null), null, transaction);
+        default -> entry.abandonBackgroundDiscovery(transaction);
+      }
+      entry.abandonBackgroundDiscovery(transaction);
+      assertEquals(List.of("popup", "ime", "listener"), events);
+      assertTrue(((ExecutorService) getState(entry, "discoveryExecutor")).isShutdown());
+      assertEquals(false, getState(entry, "protectedMode"));
+      var reporter = (StatusReporter) getState(entry, "statusReporter");
+      assertEquals("unsupported", reporter.latest());
+      assertFalse(new SimejiCrashGuard().isBlocked(file, 24, HOST, 7L, time + 1));
+      assertNull(entry.readRemoteConfig());
     }
   }
 
@@ -322,6 +376,12 @@ public final class HookLifecycleGuardsTest {
   private static void markInstalled(HookEntry entry) throws ReflectiveOperationException {
     setState(entry, "hostLoader", HookLifecycleGuardsTest.class.getClassLoader());
     setState(entry, "installed", true);
+  }
+
+  private static Object getState(HookEntry entry, String name) throws ReflectiveOperationException {
+    var field = HookEntry.class.getDeclaredField(name);
+    field.setAccessible(true);
+    return field.get(entry);
   }
 
   private static void setState(HookEntry entry, String name, Object value)

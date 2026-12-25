@@ -1,6 +1,6 @@
 package net.ryuya_dev.simejiclean;
 
-/** Restore an active Simeji after force-stop without replacing another chosen keyboard. */
+/** 強制停止前に Simeji が選択されていた場合だけ、同じキーボードに戻す。 */
 final class ReloadCommand {
   static final String SCRIPT =
       "simeji_clean_ime=$(settings get secure default_input_method) || exit $?; am force-stop"

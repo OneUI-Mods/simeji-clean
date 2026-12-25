@@ -12,7 +12,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.Test;
 
-/** {@link PopupDiscovery#buildCacheKey} がモジュール版と OS フィンガープリントを含むことを検証するテスト。 */
+/** {@link PopupDiscovery#inspect} がモジュール版と OS フィンガープリントを含むことを検証するテスト。 */
 public final class PopupDiscoveryKeyTest {
   private static File createDummyApk(File dir, String name, String dexPayload) throws Exception {
     File apk = new File(dir, name);
@@ -24,6 +24,43 @@ public final class PopupDiscoveryKeyTest {
     return apk;
   }
 
+  private static String cacheKey(int version, String fingerprint, List<String> paths,
+      int searchLayout, int campaignLayout) throws Exception {
+    try (var inputs = PopupDiscovery.inspect(version, fingerprint, paths, searchLayout, campaignLayout)) {
+      return inputs.key();
+    }
+  }
+
+  @Test
+  public void collectsOnlyDexSplitsAndClosesTheirArchives() throws Exception {
+    var split = Files.createTempFile("split", ".apk");
+    var resources = Files.createTempFile("resources", ".apk");
+    try {
+      try (var out = new ZipOutputStream(Files.newOutputStream(split))) {
+        for (String name : List.of("classes2.dex", "classes10.dex", "classes1.dex", "assets/a.dex")) {
+          out.putNextEntry(new ZipEntry(name));
+          out.closeEntry();
+        }
+      }
+      try (var out = new ZipOutputStream(Files.newOutputStream(resources))) {
+        out.putNextEntry(new ZipEntry("resources.arsc"));
+        out.closeEntry();
+      }
+      PopupDiscovery.DexApk source;
+      try (var inputs = PopupDiscovery.inspect(24, "fp",
+          List.of(resources.toString(), split.toString()), 1, 2)) {
+        assertEquals(1, inputs.apks().size());
+        source = inputs.apks().get(0);
+        assertEquals(List.of("classes10.dex", "classes2.dex"),
+            source.entries().stream().map(ZipEntry::getName).toList());
+      }
+      org.junit.Assert.assertThrows(IllegalStateException.class, () -> source.zip().entries());
+    } finally {
+      Files.deleteIfExists(split);
+      Files.deleteIfExists(resources);
+    }
+  }
+
   @Test
   public void cacheKeyInvalidatesOnModuleVersionFingerprintAndDexChange() throws Exception {
     File dir = Files.createTempDirectory("simeji-key-test-").toFile();
@@ -32,19 +69,19 @@ public final class PopupDiscoveryKeyTest {
       File apkB = createDummyApk(dir, "base-b.apk", "dex-v2");
 
       String base =
-          PopupDiscovery.buildCacheKey(
+          cacheKey(
               16, "samsung/dev:16/FP1", List.of(apkA.getAbsolutePath()), 100, 200);
       String same =
-          PopupDiscovery.buildCacheKey(
+          cacheKey(
               16, "samsung/dev:16/FP1", List.of(apkA.getAbsolutePath()), 100, 200);
       String nextModule =
-          PopupDiscovery.buildCacheKey(
+          cacheKey(
               17, "samsung/dev:16/FP1", List.of(apkA.getAbsolutePath()), 100, 200);
       String nextOs =
-          PopupDiscovery.buildCacheKey(
+          cacheKey(
               16, "samsung/dev:17/FP2", List.of(apkA.getAbsolutePath()), 100, 200);
       String nextApk =
-          PopupDiscovery.buildCacheKey(
+          cacheKey(
               16, "samsung/dev:16/FP1", List.of(apkB.getAbsolutePath()), 100, 200);
 
       assertEquals(base, same);

@@ -22,9 +22,19 @@ final class CampaignPopupDiscovery {
   static final String KEYBOARD_CONSTANT = "CONDITION_KBD";
   static final int KEYBOARD = 1;
 
-  record Evidence(DexPopupDiscovery.Signature filter, String trigger, List<DexPopupDiscovery.Signature> callers) {}
+  record Evidence(DexPopupDiscovery.Signature filter, String trigger, List<DexPopupDiscovery.Signature> callers) {
+    Evidence withCallers(List<DexPopupDiscovery.Signature> found) {
+      return new Evidence(filter, trigger, DexPopupDiscovery.checkedCallers(found));
+    }
+  }
 
   static Evidence find(Collection<? extends ClassDef> classes, int layout) {
+    Evidence target = findTarget(classes, layout);
+    return target.withCallers(
+        DexPopupDiscovery.collectCallers(classes, null, target.filter()).campaign());
+  }
+
+  static Evidence findTarget(Collection<? extends ClassDef> classes, int layout) {
     if (layout == 0) throw new IllegalStateException("Campaign popup layout unavailable");
     List<Evidence> candidates = new ArrayList<>();
     for (ClassDef type : classes) {
@@ -54,8 +64,7 @@ final class CampaignPopupDiscovery {
     }
     if (candidates.size() != 1)
       throw new IllegalStateException("Campaign popup candidates=" + candidates.size());
-    Evidence selected = candidates.get(0);
-    return new Evidence(selected.filter(), selected.trigger(), DexPopupDiscovery.callers(classes, selected.filter()));
+    return candidates.get(0);
   }
 
   private static boolean inflatesCampaign(Method method, int layout) {

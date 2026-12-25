@@ -7,9 +7,7 @@ import org.jf.dexlib2.iface.instruction.*;
 import org.jf.dexlib2.iface.reference.*;
 import org.jf.dexlib2.iface.value.IntEncodedValue;
 
-/**
- * Finds the one advertising popup and its native cancellation gate from independent DEX anchors.
- */
+/** 複数の独立した DEX の特徴から広告パネルと表示を拒否する判定メソッドを絞り込む。 */
 final class DexPopupDiscovery {
   record Signature(String owner, String name, List<String> parameters, String returns) {
     static Signature of(MethodReference method) {
@@ -21,6 +19,13 @@ final class DexPopupDiscovery {
           List.copyOf(parameters),
           method.getReturnType());
     }
+
+    boolean matches(MethodReference reference) {
+      return owner.equals(reference.getDefiningClass())
+          && name.equals(reference.getName())
+          && returns.equals(reference.getReturnType())
+          && parameters.equals(reference.getParameterTypes());
+    }
   }
 
   record Evidence(
@@ -29,9 +34,18 @@ final class DexPopupDiscovery {
       String cancelField,
       Signature closer,
       Signature accessor,
-      List<Signature> callers) {}
+      List<Signature> callers) {
+    Evidence withCallers(List<Signature> found) {
+      return new Evidence(popup, gate, cancelField, closer, accessor, checkedCallers(found));
+    }
+  }
 
   static Evidence find(Collection<? extends ClassDef> classes, int layout) {
+    Evidence target = findTarget(classes, layout);
+    return target.withCallers(collectCallers(classes, target.gate(), null).search());
+  }
+
+  static Evidence findTarget(Collection<? extends ClassDef> classes, int layout) {
     if (layout == 0) throw new IllegalStateException("Advertising layout unavailable");
     Map<String, ClassDef> types = new HashMap<>();
     List<ClassDef> popups = new ArrayList<>(), managers = new ArrayList<>();
@@ -135,27 +149,44 @@ final class DexPopupDiscovery {
         cancel,
         one(closers, "popup closer"),
         one(accessors, "manager accessor"),
-        callers(classes, key));
+        List.of());
   }
 
-  static List<Signature> callers(Collection<? extends ClassDef> classes, Signature key) {
-    Set<Signature> callers = new LinkedHashSet<>();
+  record Callers(List<Signature> search, List<Signature> campaign) {}
+
+  /** 同じメソッドが両方の判定を呼ぶ場合も、命令列は一度だけ読む。 */
+  static Callers collectCallers(
+      Collection<? extends ClassDef> classes, Signature gate, Signature filter) {
+    if (gate == null && filter == null) return new Callers(List.of(), List.of());
+    Set<Signature> search = new LinkedHashSet<>(), campaign = new LinkedHashSet<>();
     for (ClassDef type : classes)
       for (Method method : type.getMethods()) {
-        if (method.getImplementation() == null) continue;
-        for (Instruction instruction : method.getImplementation().getInstructions())
-          if (instruction instanceof ReferenceInstruction r
-              && r.getReference() instanceof MethodReference ref
-              && ref.getDefiningClass().equals(key.owner())
-              && ref.getName().equals(key.name())
-              && Signature.of(ref).equals(key)) {
-            callers.add(Signature.of(method));
-            break;
+        var implementation = method.getImplementation();
+        if (implementation == null) continue;
+        boolean needGate = gate != null && search.size() <= 32;
+        boolean needFilter = filter != null && campaign.size() <= 32;
+        if (!needGate && !needFilter) return new Callers(List.copyOf(search), List.copyOf(campaign));
+        for (Instruction instruction : implementation.getInstructions()) {
+          if (!(instruction instanceof ReferenceInstruction reference)
+              || !(reference.getReference() instanceof MethodReference called)) continue;
+          if (needGate && gate.matches(called)) {
+            search.add(Signature.of(method));
+            needGate = false;
           }
+          if (needFilter && filter.matches(called)) {
+            campaign.add(Signature.of(method));
+            needFilter = false;
+          }
+          if (!needGate && !needFilter) break;
+        }
       }
+    return new Callers(List.copyOf(search), List.copyOf(campaign));
+  }
+
+  static List<Signature> checkedCallers(List<Signature> callers) {
     if (callers.isEmpty() || callers.size() > 32)
       throw new IllegalStateException("Ambiguous gate callers");
-    return List.copyOf(callers);
+    return callers;
   }
 
   private static Set<String> strings(Method method) {

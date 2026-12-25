@@ -106,12 +106,13 @@ public final class LicensesActivity extends AppCompatActivity {
     items.add(new LicenseParser.Component(getPackageName(), getString(R.string.app_name), "", "MIT",
         null, read("APP_LICENSE.txt")));
     String notices = read("THIRD_PARTY_NOTICES.txt");
+    String catalog = read("LICENSE_CATALOG.tsv");
     try {
-      items.addAll(LicenseParser.parse(read("LICENSE_CATALOG.tsv"), notices));
+      items.addAll(LicenseParser.parse(catalog, notices));
     } catch (IllegalArgumentException error) {
       // 将来の書式変更時にも元の帰属表示を失わない。
       items.add(new LicenseParser.Component("notices", getString(R.string.catalog_notices),
-          "", "Notice", null, notices));
+          "", "Notice", null, catalog + "\n\n" + notices));
     }
     return items;
   }

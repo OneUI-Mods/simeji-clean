@@ -29,10 +29,10 @@ public final class ConfigProvider extends ContentProvider {
   public Cursor query(Uri u, String[] p, String s, String[] a, String sort) {
     authorize();
     // Direct Boot 中でもロック解除前の IME から安全に設定を読み取れるよう DE ストレージを参照する。
-    var prefs = ConfigStorage.config(getContext());
-    MatrixCursor c = new MatrixCursor(new String[] {"enabled", "epoch"});
-    c.addRow(new Object[] {prefs.getBoolean("enabled", true) ? 1 : 0, prefs.getLong("epoch", 0)});
-    return c;
+    var config = ConfigSnapshot.local(ConfigStorage.config(getContext()));
+    MatrixCursor cursor = new MatrixCursor(new String[] {"enabled", "epoch"});
+    cursor.addRow(new Object[] {config.enabled() ? 1 : 0, config.epoch()});
+    return cursor;
   }
 
   @Override
@@ -40,17 +40,18 @@ public final class ConfigProvider extends ContentProvider {
     authorize();
     if (!"status".equals(method) || data == null)
       throw new IllegalArgumentException("Unknown method");
-    var p = ConfigStorage.status(getContext());
+    var status = ConfigStorage.status(getContext());
     String value = data.getString("state", "error");
     if (!java.util.Set.of("ready", "blocked", "off", "unsupported", "error", "protected")
         .contains(value)) throw new IllegalArgumentException("Unknown status");
-    p.edit()
+    status.edit()
         .putString("state", value)
         .putString("build", data.getString("build", ""))
+        .putInt("versionCode", data.getInt("versionCode", -1))
         .putLong("boot", System.currentTimeMillis() - SystemClock.elapsedRealtime())
         .putLong("time", SystemClock.elapsedRealtime())
         .putInt("pid", Binder.getCallingPid())
-        .commit();
+        .apply();
     long identity = Binder.clearCallingIdentity();
     try {
       getContext().getContentResolver().notifyChange(STATUS_URI, null);

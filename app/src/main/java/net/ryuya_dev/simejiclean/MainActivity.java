@@ -27,15 +27,11 @@ public final class MainActivity extends AppCompatActivity {
   private MaterialButton reload;
   private MaterialSwitch toggle;
   private SimejiCleanApplication application;
-  private final SharedPreferences.OnSharedPreferenceChangeListener configChanges =
-      (preferences, key) -> {
-        if ("enabled".equals(key)) refreshToggle();
-      };
   private final ContentObserver observer =
       new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override
         public void onChange(boolean self) {
-          updateStatus();
+          refreshToggle();
         }
       };
 
@@ -103,18 +99,19 @@ public final class MainActivity extends AppCompatActivity {
     toggle.setText(R.string.enabled);
     toggle.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
     toggle.setMinHeight(dp(56));
-    toggle.setChecked(application.localConfig().getBoolean("enabled", true));
+    toggle.setChecked(application.currentConfig().enabled());
     settings.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
     TextView scope = text(R.string.scope, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
     scope.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant));
     settings.addView(scope);
     toggle.setOnCheckedChangeListener(
         (v, on) -> {
-          ConfigSnapshot config = ConfigSnapshot.local(application.localConfig());
+          ConfigSnapshot config = application.currentConfig();
           if (config.enabled() == on) return;
-          if (!application.saveConfig(new ConfigSnapshot(on, config.epoch()))) {
+          ConfigSnapshot next = new ConfigSnapshot(on, config.epoch());
+          if (!application.saveConfig(next)) {
             refreshToggle();
-            Toast.makeText(this, R.string.config_save_failed, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, saveFailureMessage(next), Toast.LENGTH_LONG).show();
           } else {
             updateStatus();
           }
@@ -136,10 +133,10 @@ public final class MainActivity extends AppCompatActivity {
     button(R.string.reset, maintenance)
         .setOnClickListener(
             v -> {
-              var current = ConfigSnapshot.local(application.localConfig());
-              boolean saved = application.saveConfig(
-                  new ConfigSnapshot(current.enabled(), System.currentTimeMillis()));
-              Toast.makeText(this, saved ? R.string.reset_done : R.string.config_save_failed,
+              var current = application.currentConfig();
+              var next = new ConfigSnapshot(current.enabled(), System.currentTimeMillis());
+              boolean saved = application.saveConfig(next);
+              Toast.makeText(this, saved ? R.string.reset_done : saveFailureMessage(next),
                   Toast.LENGTH_LONG).show();
             });
     LinearLayout other = section(page, 12);
@@ -218,33 +215,37 @@ public final class MainActivity extends AppCompatActivity {
   @Override
   protected void onResume() {
     super.onResume();
-    getContentResolver().registerContentObserver(ConfigProvider.STATUS_URI, false, observer);
-    application.localConfig().registerOnSharedPreferenceChangeListener(configChanges);
+    getContentResolver().registerContentObserver(ConfigProvider.URI, true, observer);
+    application.retrySync();
     refreshToggle();
   }
 
   @Override
   protected void onPause() {
-    application.localConfig().unregisterOnSharedPreferenceChangeListener(configChanges);
     getContentResolver().unregisterContentObserver(observer);
     super.onPause();
   }
 
+  private int saveFailureMessage(ConfigSnapshot config) {
+    return application.isSyncPending(config) ? R.string.config_sync_pending : R.string.config_save_failed;
+  }
+
   private void refreshToggle() {
     if (toggle == null || isDestroyed()) return;
-    toggle.setChecked(ConfigSnapshot.local(application.localConfig()).enabled());
+    toggle.setChecked(application.currentConfig().enabled());
     updateStatus();
   }
 
   private void updateStatus() {
     if (status == null || isDestroyed()) return;
-    boolean on = application.localConfig().getBoolean("enabled", true);
-    var p = application.localStatus();
+    boolean on = application.currentConfig().enabled();
+    var report = application.localStatus();
     long boot = System.currentTimeMillis() - SystemClock.elapsedRealtime();
     String state =
-        Math.abs(p.getLong("boot", 0) - boot) < 10000
-                && BuildConfig.BUILD_TOKEN.equals(p.getString("build", ""))
-            ? p.getString("state", "pending")
+        Math.abs(report.getLong("boot", 0) - boot) < 10000
+                && report.getInt("versionCode", -1) == BuildConfig.VERSION_CODE
+                && BuildConfig.BUILD_TOKEN.equals(report.getString("build", ""))
+            ? report.getString("state", "pending")
             : "pending";
     if (!on) state = "off";
     int id =

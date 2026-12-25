@@ -1,17 +1,23 @@
 package net.ryuya_dev.simejiclean;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.widget.PopupWindow;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.Callable;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import org.jf.dexlib2.*;
+import org.jf.dexlib2.Opcodes;
+import org.jf.dexlib2.dexbacked.DexBackedDexFile;
 import org.jf.dexlib2.iface.ClassDef;
 import org.json.*;
 
@@ -37,7 +43,23 @@ final class PopupDiscovery {
 
   record Bindings(Profile search, CampaignProfile campaign) {}
 
-  private record TargetInputs(int searchLayout, int campaignLayout, List<String> apks, String key) {}
+  private static final Pattern DEX_NAME = Pattern.compile("classes(?:[2-9]|[1-9][0-9]+)?\\.dex");
+
+  record DexApk(ZipFile zip, List<? extends ZipEntry> entries) {}
+
+  record TargetInputs(int searchLayout, int campaignLayout, List<DexApk> apks, String key)
+      implements AutoCloseable {
+    @Override
+    public void close() {
+      for (DexApk apk : apks) {
+        try {
+          apk.zip().close();
+        } catch (IOException error) {
+          HookEntry.log("DISCOVERY_CLOSE_FAILED");
+        }
+      }
+    }
+  }
 
   private static TargetInputs resolveInputs(Context context, ApplicationInfo app) throws Exception {
     var resources = context.getResources();
@@ -48,21 +70,20 @@ final class PopupDiscovery {
     List<String> apks = new ArrayList<>();
     apks.add(app.sourceDir);
     if (app.splitSourceDirs != null) apks.addAll(Arrays.asList(app.splitSourceDirs));
-    String key =
-        buildCacheKey(
-            BuildConfig.VERSION_CODE, Build.FINGERPRINT, apks, searchLayout, campaignLayout);
-    return new TargetInputs(searchLayout, campaignLayout, apks, key);
+    return inspect(BuildConfig.VERSION_CODE, Build.FINGERPRINT, apks, searchLayout, campaignLayout);
   }
 
-  /**
-   * 既存の有効キャッシュのみを高速に読み込む（DEX 走査は一切行わない）。
-   *
-   * <p>IME メインスレッドの ANR を防ぐため、キャッシュミス時は即座に {@code null} を返す。
-   */
-  static Bindings loadCached(Context context, ClassLoader loader, ApplicationInfo app)
-      throws Exception {
-    TargetInputs inputs = resolveInputs(context, app);
-    var cache = context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS_NAME, 0);
+  /** ZIP の列挙からキャッシュ復元・再探索まで、すべて探索スレッドで行う。 */
+  static Bindings load(Context context, ClassLoader loader, ApplicationInfo app) throws Exception {
+    try (var inputs = resolveInputs(context, app)) {
+      var cache = context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS_NAME, 0);
+      Bindings cached = loadCached(cache, loader, inputs);
+      return cached != null ? cached : discoverAndCache(cache, loader, inputs);
+    }
+  }
+
+  private static Bindings loadCached(
+      SharedPreferences cache, ClassLoader loader, TargetInputs inputs) {
     if (!inputs.key().equals(cache.getString("key", ""))) return null;
     try {
       JSONObject evidence = new JSONObject(cache.getString("evidence", ""));
@@ -83,30 +104,30 @@ final class PopupDiscovery {
     }
   }
 
-  /**
-   * バックグラウンドスレッド専用：全 APK の DEX を解析してキャッシュへ同期保存する。
-   */
-  static Bindings discoverAndCache(Context context, ClassLoader loader, ApplicationInfo app)
+  private static Bindings discoverAndCache(
+      SharedPreferences cache, ClassLoader loader, TargetInputs inputs)
       throws Exception {
-    TargetInputs inputs = resolveInputs(context, app);
-    var cache = context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS_NAME, 0);
     List<ClassDef> classes = new ArrayList<>();
-    for (String apk : inputs.apks()) {
-      boolean dex;
-      try (ZipFile zip = new ZipFile(apk)) {
-        dex =
-            zip.stream()
-                .anyMatch(e -> e.getName().matches("classes(?:[2-9][0-9]*|1[0-9]+)?\\.dex"));
+    for (DexApk apk : inputs.apks()) {
+      for (ZipEntry entry : apk.entries()) {
+        try (var stream = new BufferedInputStream(apk.zip().getInputStream(entry))) {
+          classes.addAll(DexBackedDexFile.fromInputStream(Opcodes.getDefault(), stream).getClasses());
+        }
       }
-      if (!dex) continue;
-      var container = DexFileFactory.loadDexContainer(new File(apk), Opcodes.getDefault());
-      for (String entry : container.getDexEntryNames())
-        classes.addAll(container.getEntry(entry).getDexFile().getClasses());
     }
-    var searchEvidence =
-        optional("search", () -> DexPopupDiscovery.find(classes, inputs.searchLayout()));
-    var campaignEvidence =
-        optional("campaign", () -> CampaignPopupDiscovery.find(classes, inputs.campaignLayout()));
+    var searchTarget =
+        optional("search", () -> DexPopupDiscovery.findTarget(classes, inputs.searchLayout()));
+    var campaignTarget =
+        optional("campaign", () -> CampaignPopupDiscovery.findTarget(classes, inputs.campaignLayout()));
+    var callers = DexPopupDiscovery.collectCallers(
+        classes,
+        searchTarget == null ? null : searchTarget.gate(),
+        campaignTarget == null ? null : campaignTarget.filter());
+    // 呼び出し元が不正な機能だけを除外し、もう一方の登録は続ける。
+    var searchEvidence = searchTarget == null ? null
+        : optional("search", () -> searchTarget.withCallers(callers.search()));
+    var campaignEvidence = campaignTarget == null ? null
+        : optional("campaign", () -> campaignTarget.withCallers(callers.campaign()));
     Profile search =
         searchEvidence == null ? null : optional("search", () -> resolve(searchEvidence, loader));
     CampaignProfile campaign =
@@ -123,11 +144,6 @@ final class PopupDiscovery {
     return new Bindings(search, campaign);
   }
 
-  static Bindings load(Context context, ClassLoader loader, ApplicationInfo app) throws Exception {
-    Bindings cached = loadCached(context, loader, app);
-    return cached != null ? cached : discoverAndCache(context, loader, app);
-  }
-
   private static <T> T optional(String name, Callable<T> action) {
     try {
       return action.call();
@@ -141,7 +157,7 @@ final class PopupDiscovery {
    * モジュール版・OS フィンガープリント・レイアウト ID・全 APK の DEX メタデータから
    * キャッシュキーを生成する。
    */
-  static String buildCacheKey(
+  static TargetInputs inspect(
       int moduleVersionCode,
       String fingerprint,
       List<String> apks,
@@ -159,33 +175,40 @@ final class PopupDiscovery {
             .append(searchLayout)
             .append(";campaign=")
             .append(campaignLayout);
-    for (String path : apks) {
-      File file = new File(path);
-      text.append('\n')
-          .append(path)
-          .append(':')
-          .append(file.length())
-          .append(':')
-          .append(file.lastModified());
-      try (ZipFile zip = new ZipFile(file)) {
-        var entries =
-            zip.stream()
-                .filter(e -> e.getName().endsWith(".dex"))
-                .sorted(Comparator.comparing(java.util.zip.ZipEntry::getName))
-                .collect(java.util.stream.Collectors.toList());
-        for (var e : entries)
-          text.append(':')
-              .append(e.getName())
-              .append(':')
-              .append(e.getCrc())
-              .append(':')
-              .append(e.getSize());
+    List<DexApk> sources = new ArrayList<>();
+    try {
+      for (String path : apks) {
+        File file = new File(path);
+        text.append('\n').append(path).append(':').append(file.length()).append(':')
+            .append(file.lastModified());
+        ZipFile zip = new ZipFile(file);
+        boolean retained = false;
+        try {
+          List<ZipEntry> entries = new ArrayList<>();
+          var files = zip.entries();
+          while (files.hasMoreElements()) {
+            ZipEntry entry = files.nextElement();
+            if (DEX_NAME.matcher(entry.getName()).matches()) entries.add(entry);
+          }
+          if (entries.isEmpty()) continue;
+          entries.sort(Comparator.comparing(ZipEntry::getName));
+          for (ZipEntry entry : entries)
+            text.append(':').append(entry.getName()).append(':').append(entry.getCrc())
+                .append(':').append(entry.getSize());
+          // キャッシュミス時も同じ ZIP とエントリを使い、再列挙しない。
+          sources.add(new DexApk(zip, entries));
+          retained = true;
+        } finally {
+          if (!retained) zip.close();
+        }
       }
+      byte[] digest = MessageDigest.getInstance("SHA-256")
+          .digest(text.toString().getBytes(StandardCharsets.UTF_8));
+      return new TargetInputs(searchLayout, campaignLayout, sources, Base64.getEncoder().encodeToString(digest));
+    } catch (Throwable error) {
+      new TargetInputs(searchLayout, campaignLayout, sources, "").close();
+      throw error;
     }
-    byte[] digest =
-        MessageDigest.getInstance("SHA-256")
-            .digest(text.toString().getBytes(StandardCharsets.UTF_8));
-    return Base64.getEncoder().encodeToString(digest);
   }
 
   private static Profile resolve(DexPopupDiscovery.Evidence evidence, ClassLoader loader)

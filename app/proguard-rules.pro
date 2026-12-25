@@ -5,7 +5,6 @@
 # 積極的なインライン化・アクセス最適化・内部パッケージ集約を有効化
 -optimizationpasses 5
 -allowaccessmodification
-# StartupGuard のスタックトレース判定が "net.ryuya_dev.simejiclean" を照合するため、自パッケージ配下へ集約する
 -repackageclasses 'net.ryuya_dev.simejiclean.o'
 
 # Vector (libxposed API 102) のエントリーポイントとライフサイクルメソッドを保持
@@ -21,19 +20,14 @@
     public void onPackageReady(io.github.libxposed.api.XposedModuleInterface$PackageReadyParam);
 }
 
-# AndroidManifest 登録コンポーネント
--keep class net.ryuya_dev.simejiclean.SimejiCleanApplication { *; }
--keep class net.ryuya_dev.simejiclean.MainActivity { *; }
--keep class net.ryuya_dev.simejiclean.LicensesActivity { *; }
--keep class net.ryuya_dev.simejiclean.ConfigProvider { *; }
--keep class io.github.libxposed.service.XposedProvider { *; }
-
+# マニフェストに登録した各コンポーネントのコンストラクタは AAPT が保持する。
 # libxposed service の Binder / AIDL / Parcelable 境界を保持
 -keep class io.github.libxposed.service.XposedServiceHelper {
     static void onBinderReceived(android.os.IBinder);
 }
--keep interface io.github.libxposed.service.I* { *; }
--keep class io.github.libxposed.service.I*$* { *; }
+-keep interface io.github.libxposed.service.I* extends android.os.IInterface { *; }
+-keep class io.github.libxposed.service.I*$Stub extends android.os.Binder { *; }
+-keep class io.github.libxposed.service.I*$Stub$Proxy { *; }
 -keep class io.github.libxposed.service.* implements android.os.Parcelable {
     public static final ** CREATOR;
 }

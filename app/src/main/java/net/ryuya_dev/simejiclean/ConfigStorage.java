@@ -5,16 +5,14 @@ import android.content.SharedPreferences;
 import android.os.UserManager;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
-/**
- * Direct Boot（ロック解除前）でも設定・状態を参照可能にするデバイス保護ストレージ（DE）アクセサ。
- *
- * <p>ロック解除後に DE 側が未初期化であれば、既存の CE ストレージから設定を安全に移行する。
- */
+/** ロック解除後、デバイス保護ストレージが未初期化のファイルだけを移行する。 */
 final class ConfigStorage {
   static final String PREFS_CONFIG = "config";
   static final String PREFS_STATUS = "status";
-  private static final Set<String> migrated = ConcurrentHashMap.newKeySet();
+  private static final Migrations migrations = new Migrations();
 
   static SharedPreferences config(Context context) {
     return open(context, PREFS_CONFIG);
@@ -25,26 +23,52 @@ final class ConfigStorage {
   }
 
   private static SharedPreferences open(Context context, String name) {
-    Context deContext = context.createDeviceProtectedStorageContext();
-    SharedPreferences dePrefs = deContext.getSharedPreferences(name, Context.MODE_PRIVATE);
-    if (isUserUnlocked(context) && migrated.add(name)) {
-      try {
-        // Direct Boot 中に DE 側へ先行書込された内容を上書きしないよう、DE 側が空のときのみ CE から移行する。
-        if (dePrefs.getAll().isEmpty()) {
-          deContext.moveSharedPreferencesFrom(context, name);
-          dePrefs = deContext.getSharedPreferences(name, Context.MODE_PRIVATE);
-        }
-      } catch (RuntimeException ignored) {
-        // CE ストレージ未準備や移行不可環境では DE ストレージをそのまま利用する。
-      }
-    }
-    return dePrefs;
+    Context device = context.createDeviceProtectedStorageContext();
+    return migrations.open(
+        name,
+        () -> device.getSharedPreferences(name, Context.MODE_PRIVATE),
+        () -> isUserUnlocked(context),
+        () -> device.moveSharedPreferencesFrom(context, name));
   }
 
-  private static boolean isUserUnlocked(Context context) {
+  static boolean canPublish(SharedPreferences preferences) {
+    // 移行待ちの空ファイルから既定値を Vector に書き込まない。
+    return migrations.migrated.contains(PREFS_CONFIG) || !preferences.getAll().isEmpty();
+  }
+
+  static final class Migrations {
+    private final ConcurrentHashMap<String, Object> locks = new ConcurrentHashMap<>();
+    private final Set<String> migrated = ConcurrentHashMap.newKeySet();
+
+    SharedPreferences open(
+        String name,
+        Supplier<SharedPreferences> read,
+        BooleanSupplier unlocked,
+        BooleanSupplier move) {
+      if (migrated.contains(name)) return read.get();
+      synchronized (locks.computeIfAbsent(name, ignored -> new Object())) {
+        // 移行前に生成されたインスタンスを待機側へ返さないよう、取得も排他区間内で行う。
+        SharedPreferences current = read.get();
+        if (migrated.contains(name) || !unlocked.getAsBoolean()) return current;
+        try {
+          if (!current.getAll().isEmpty()) {
+            migrated.add(name);
+          } else if (move.getAsBoolean()) {
+            current = read.get();
+            migrated.add(name);
+          }
+        } catch (RuntimeException ignored) {
+          // 一時的な失敗時は未完了のままにして、次回アクセスでやり直す。
+        }
+        return current;
+      }
+    }
+  }
+
+  static boolean isUserUnlocked(Context context) {
     try {
       UserManager userManager = context.getSystemService(UserManager.class);
-      return userManager == null || userManager.isUserUnlocked();
+      return userManager != null && userManager.isUserUnlocked();
     } catch (RuntimeException ignored) {
       return false;
     }

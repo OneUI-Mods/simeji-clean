@@ -16,7 +16,7 @@ final class LicenseParser {
     // 区切りとして付加された改行だけを外し、原文の改行と空白は残す。
     var matcher = HEADING.matcher(notices);
     if (!matcher.find()) throw new IllegalArgumentException("Missing license sections");
-    String header = notices.substring(0, matcher.start());
+    String header = notices.substring(0, matcher.start()).trim();
     var sections = new LinkedHashMap<String, String>();
     do {
       String file = matcher.group(1);
@@ -31,7 +31,6 @@ final class LicenseParser {
     } while (true);
 
     var result = new ArrayList<Component>();
-    String attribution = null;
     for (String row : catalog.split("\\r?\\n")) {
       if (row.trim().isEmpty() || row.startsWith("#")) continue;
       String[] fields = row.split("\t", -1);
@@ -39,10 +38,7 @@ final class LicenseParser {
       if (fields.length != 4 || coordinate.length != 3) throw new IllegalArgumentException(row);
       String body = sections.get(fields[2]);
       if (body == null) throw new IllegalArgumentException(fields[2]);
-      int offset = header.indexOf(fields[0]);
-      if (offset < 0) throw new IllegalArgumentException(fields[0]);
-      if (attribution == null) attribution = header.substring(0, offset);
-      String notice = attribution + fields[0] + "\n" + fields[1] + "\n" + fields[3];
+      String notice = String.join("\n", header, fields[0], fields[1], fields[3]);
       result.add(new Component(fields[0], coordinate[1], coordinate[2], fields[1], notice, body));
     }
     if (result.isEmpty()) throw new IllegalArgumentException("Empty license catalog");

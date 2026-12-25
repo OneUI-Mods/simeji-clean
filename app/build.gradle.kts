@@ -15,13 +15,13 @@ val distributionProperties =
         }
     }
 val buildDigest = MessageDigest.getInstance("SHA-256")
+// 依存関係だけを変更した場合にも、旧版の状態報告を区別する。
+buildDigest.update(project.buildFile.readBytes())
 
 for (source in fileTree("src/main").files.sortedBy { it.relativeTo(projectDir).path }) {
     buildDigest.update(source.relativeTo(projectDir).path.toByteArray())
     buildDigest.update(source.readBytes())
 }
-
-val buildToken = buildDigest.digest().joinToString("") { "%02x".format(it) }.take(20)
 
 android {
     namespace = "net.ryuya_dev.simejiclean"
@@ -33,8 +33,10 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.2.15"
+        versionCode = 24
+        versionName = "0.2.16"
+        buildDigest.update("versionCode=$versionCode\nversionName=$versionName\n".toByteArray())
+        val buildToken = buildDigest.digest().joinToString("") { "%02x".format(it) }.take(20)
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")
         ndk {
             // 実機 Galaxy (64bit arm64-v8a) 専用のため不要 ABI を除外
@@ -52,6 +54,8 @@ android {
     signingConfigs {
         if (!distributionProperties.isEmpty)
             create("distribution") {
+                enableV1Signing = false
+                enableV2Signing = true
                 storeFile = file(distributionProperties.getProperty("storeFile"))
                 storePassword = distributionProperties.getProperty("storePassword")
                 keyAlias = distributionProperties.getProperty("keyAlias")
@@ -102,7 +106,7 @@ android {
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
-    implementation("dev.ryuya.xposedkit:xposed-runtime-kit:0.2.1")
+    implementation("dev.ryuya.xposedkit:xposed-runtime-kit:0.2.2")
     implementation("org.smali:dexlib2:2.5.2")
     implementation("com.google.android.material:material:1.14.0")
     testImplementation("junit:junit:4.13.2")
@@ -169,9 +173,6 @@ val dependencyLicenses =
                 )
                 append(
                     "AndroidX / Material: The Android Open Source Project and respective contributors.\nKotlin / coroutines / annotations: JetBrains and respective contributors.\nGuava / Error Prone / J2ObjC / JSpecify: Google and respective contributors.\nlibxposed API and service: libxposed contributors.\n\n",
-                )
-                for (row in rows) append(
-                    row[0] + "\n" + row[1] + "\n" + row.getOrElse(3) { "" } + "\n\n",
                 )
                 for (name in rows.map { it[2] }.distinct()) {
                     append("\n===== $name =====\n\n")

@@ -46,7 +46,7 @@ Starting with v0.2.1, the application ID is `net.ryuya_dev.simejiclean`, the sam
 
 To stop filtering, turn off **Hide promotions**. You can also disable the module in Vector and reload Simeji. The module leaves system partitions, the Simeji APK, and existing ad settings unchanged.
 
-Crash protection (`StartupGuard`) uses the exit reason, process importance, and available stack traces to decide which Java or native crashes in Simeji to count. Three consecutive qualifying crashes in a short period pause hooks on the next launch. Ordinary force-stops do not count. This protection cannot prevent all system-wide boot loops.
+Crash protection (`StartupGuard`) checks the previous process, timing, exit reason, and importance to identify Java or native crashes during hook initialization or operation. Three consecutive qualifying crashes in a short period pause hooks on the next launch. Ordinary force-stops and handled discovery failures do not count. This protection cannot prevent all system-wide boot loops.
 
 Updating Simeji Clean or Simeji automatically resets crash protection. To resume manually, tap **Reset crash protection** in the app and reload Simeji.
 
@@ -54,7 +54,7 @@ Updating Simeji Clean or Simeji automatically resets crash protection. To resume
 
 - **Dynamic analysis** — `PopupDiscovery` uses dexlib2 (`org.smali:dexlib2:2.5.2`) to identify hook targets in Simeji’s APK from layout references, types, code patterns, and call relationships. It reuses cached results for the same APK and repeats the analysis after an update.
 - **Compatibility** — If the evidence is insufficient or multiple candidates remain, the module leaves the affected popup to Simeji’s default behavior. It also falls back to default behavior when settings are unavailable. Compatibility with every future update is not guaranteed.
-- **Startup** — Device-encrypted (DE) storage keeps `ConfigStorage` settings and status, the `PopupDiscovery` cache, and `StartupGuard` protection state available before the first unlock after a reboot (Direct Boot). UTF-8 decoding of crash traces works on Android 12 (API 31).
+- **Startup** — Device-encrypted (DE) storage keeps `ConfigStorage` settings and status, the `PopupDiscovery` cache, and `StartupGuard` protection state available before the first unlock after a reboot (Direct Boot).
 - **Process scope** — Hooks run only in Simeji’s keyboard (IME) process. The module detaches immediately from non-IME helper processes and unrelated packages.
 - **Privacy** — The module identifies the Play Store solely by the package name of the app receiving input. It never collects or logs typed text or conversion suggestions. It does not block network traffic or request network permission.
 

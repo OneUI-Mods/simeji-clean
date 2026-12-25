@@ -34,12 +34,14 @@ public class SimejiCrashGuardTest {
   public void fourthAttemptWithoutHealthyIsBlocked() {
     beginThreeAttempts();
     assertFalse(guard.beginAttempt(file, VERSION, HOST, EPOCH, 4000L));
+    guard.finishAttempt();
+    assertTrue(guard.isBlocked(file, VERSION, HOST, EPOCH, 5000L));
   }
 
   @Test
   public void healthyThirdAttemptClearsAllStrikes() {
     beginThreeAttempts();
-    guard.markHealthy(file, VERSION, HOST, EPOCH);
+    guard.finishAttempt();
     assertFalse(guard.isBlocked(file, VERSION, HOST, EPOCH, 4000L));
     for (int i = 4; i <= 6; i++) {
       assertTrue(guard.beginAttempt(file, VERSION, HOST, EPOCH, i * 1000L));

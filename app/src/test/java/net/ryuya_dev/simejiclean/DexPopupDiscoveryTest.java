@@ -311,6 +311,27 @@ public class DexPopupDiscoveryTest {
   }
 
   @Test
+  public void sharedCallerIsCollectedOncePerTargetInOnePass() {
+    String owner = "Lrenamed/campaign;";
+    var types = fixture(LAYOUT);
+    types.add(campaign(owner, LAYOUT, true));
+    var search = DexPopupDiscovery.findTarget(types, LAYOUT);
+    var campaign = CampaignPopupDiscovery.findTarget(types, LAYOUT);
+    var shared = type(CALLER, "Ljava/lang/Object;", List.of(), Modifier.PUBLIC, List.of(),
+        List.of(method(CALLER, "both", List.of(), "V", Modifier.PUBLIC,
+            call(MANAGER, "renamedGate", List.of(CONTRACT), "I"),
+            call(MANAGER, "renamedGate", List.of(CONTRACT), "I"),
+            call(owner, "renamedFilter", List.of(), "Z")),
+            method(CALLER, "overload", List.of(), "V", Modifier.PUBLIC,
+                call(owner, "renamedFilter", List.of("I"), "Z"))));
+    var callers = DexPopupDiscovery.collectCallers(List.of(shared), search.gate(), campaign.filter());
+    var expected = List.of(new DexPopupDiscovery.Signature(CALLER, "both", List.of(), "V"));
+    assertEquals(expected, search.withCallers(callers.search()).callers());
+    assertEquals(expected, campaign.withCallers(callers.campaign()).callers());
+    assertThrows(IllegalStateException.class, () -> campaign.withCallers(List.of()));
+  }
+
+  @Test
   public void campaignUsesLayoutTriggerAndExactCallerDespiteRenames() {
     String owner = "Lrenamed/campaign;";
     ClassDef calls = type(CALLER, "Ljava/lang/Object;", List.of(), Modifier.PUBLIC, List.of(),

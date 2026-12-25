@@ -16,39 +16,42 @@ import dev.ryuya.xposedkit.ProcessGuards;
 import io.github.libxposed.api.*;
 import io.github.libxposed.api.XposedInterface.HookHandle;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public class HookEntry extends XposedModule {
   private static final String GUARD_PREFS = "net.ryuya_dev.simejiclean.guard";
   protected final HotReloadGate hotReloadGate = new HotReloadGate();
   private final SimejiCrashGuard crashGuard = new SimejiCrashGuard();
-  private Context context;
-  private volatile boolean enabled, failed, protectedMode, retired, installed;
-  private boolean initializing, scanning;
+  private final HookTransaction inputHooks = new HookTransaction();
+  private final ThreadPoolExecutor discoveryExecutor = createExecutor("SimejiCleanDiscovery");
+  private final StatusReporter statusReporter =
+      new StatusReporter(createExecutor("SimejiCleanStatus"), this::sendStatus);
+  private final AtomicBoolean refreshQueued = new AtomicBoolean();
+  private volatile boolean enabled, failed, protectedMode, retired, installed, scanning;
+  private volatile boolean configUnavailable, usingRemote;
+  private volatile long nextRemoteProbe = Long.MAX_VALUE;
   private int discoveryGeneration;
   private Consumer<Boolean> pendingCompletion;
-  private volatile ClassLoader hostLoader;
-  private volatile AutoDeoptSession deoptSession;
+  private Context context;
+  private ClassLoader hostLoader;
+  private ApplicationInfo hostApp;
+  private AutoDeoptSession deoptSession;
+  private ModernHook.Deoptimizer deoptimizer;
   private ContentObserver observer;
-  private volatile Handler main;
-  private final ThreadPoolExecutor discoveryExecutor = createDiscoveryExecutor();
+  private Handler main;
   private SharedPreferences remote;
-  private volatile boolean usingRemote;
+  private SharedPreferences startupRecord;
   private final SharedPreferences.OnSharedPreferenceChangeListener remoteChanges =
       (preferences, key) -> {
-        if (!retired && !hotReloadGate.isRetired() && (key == null || ConfigSnapshot.KEY.equals(key))) {
-          Handler handler = main;
-          if (handler != null) handler.post(this::refresh);
-        }
+        if (key == null || ConfigSnapshot.KEY.equals(key)) requestRefresh();
       };
   private long epoch;
   private volatile WeakReference<InputMethodService> ime = new WeakReference<>(null);
-  private String process, currentStatus = "", deliveredStatus = "";
-  private long nextStatusRetry;
+  private String process;
   private PopupDiscovery.Profile profile;
   private HookHandle attachHandle;
 
@@ -75,56 +78,47 @@ public class HookEntry extends XposedModule {
       return;
     }
     attachHandle =
-        ModernHook.findAndHookMethod(
+        ModernHook.afterMethod(
             Application.class,
             "attach",
             Context.class,
-            new ModernHook.Callback() {
-              @Override
-              protected void afterHookedMethod(ModernHook.Param call) {
-                bootstrap((Context) call.args[0], p.getClassLoader(), p.getApplicationInfo(), null);
-              }
-            });
+            host -> bootstrap((Context) host, p.getClassLoader(), p.getApplicationInfo(), null));
+  }
+
+  private boolean stopped() {
+    return retired || hotReloadGate.isRetired() || failed || protectedMode;
   }
 
   protected final boolean bootstrap(
-      Context c, ClassLoader loader, ApplicationInfo app, Consumer<Boolean> onComplete) {
-    HookTransaction transaction = new HookTransaction();
+      Context host, ClassLoader loader, ApplicationInfo app, Consumer<Boolean> onComplete) {
     HookHandle attach = null;
     Consumer<Boolean> completion = null;
     boolean installedSuccess = false;
-    boolean rollback = true;
     boolean wrongProcess = false;
+    boolean terminal = false;
     try {
       synchronized (this) {
         attach = attachHandle;
         attachHandle = null;
         if (onComplete != null) addCompletionLocked(onComplete);
         try {
-          if (retired || hotReloadGate.isRetired() || failed || protectedMode) return false;
-          if (!installed && !scanning && !initializing) {
+          if (stopped()) return false;
+          if (!installed && !scanning) {
             if (context == null) {
-              ServiceInfo selected = selectInputService(c);
+              ServiceInfo selected = selectInputService(host);
               if (!Objects.equals(process, selected.processName)) {
                 wrongProcess = true;
                 return false;
               }
-              hookInputService(c, loader, app, selected, transaction);
+              hookInputService(host, loader, app, selected);
             }
-            initialize(loader, app, transaction);
-            // 設定が未準備なら、次の入力開始時に再試行するフックだけを残す。
-            if (!failed && !protectedMode) {
-              if (!installed && !scanning) transaction.commit();
-              rollback = false;
-            }
+            startBackgroundDiscovery();
           }
           installedSuccess = installed;
           return installed || scanning;
         } catch (Throwable error) {
-          failed = true;
-          enabled = false;
-          report("unsupported");
-          log("BOOTSTRAP_STOP " + error.getClass().getSimpleName());
+          discoveryFailed(error);
+          terminal = true;
           return false;
         } finally {
           if (!scanning) completion = takeCompletionLocked();
@@ -133,8 +127,8 @@ public class HookEntry extends XposedModule {
     } finally {
       // 解除処理や完了通知からの再入に備えて、モニタを解放してから呼ぶ。
       try {
-        if (rollback) transaction.rollback();
         if (attach != null) cancelSafely(attach::unhook);
+        if (terminal) finishTerminal();
         if (wrongProcess) detach();
       } finally {
         if (completion != null) completion.accept(installedSuccess);
@@ -198,79 +192,104 @@ public class HookEntry extends XposedModule {
   }
 
   private void hookInputService(
-      Context c,
-      ClassLoader loader,
-      ApplicationInfo app,
-      ServiceInfo selected,
-      HookTransaction transaction)
+      Context host, ClassLoader loader, ApplicationInfo app, ServiceInfo selected)
       throws ReflectiveOperationException {
-    context = c;
+    context = host;
     hostLoader = loader;
+    hostApp = app;
     main = new Handler(Looper.getMainLooper());
-    // 呼び出し元の探索は既存の dexlib2 に任せ、第1層のリフレクションだけを使う。
     deoptSession =
         new AutoDeoptSession(
             this, loader, null, BuildConfig.VERSION_CODE, "simeji_clean_layer1", "SimejiClean");
+    deoptimizer = new ModernHook.Deoptimizer(deoptSession);
     Class<?> service = Class.forName(selected.name, false, loader);
     if (!InputMethodService.class.isAssignableFrom(service))
       throw new IllegalStateException("IME service changed");
     Method start = service.getMethod("onStartInputView", EditorInfo.class, boolean.class);
-    if (!ModernHook.deoptimize(start))
-      throw new IllegalStateException("IME callback unavailable");
-    deoptSession.record(start);
-    deoptSession.deoptimizeClassesSync(service);
-    transaction.addHook(
-        ModernHook.hookMethod(
+    deoptimizer.prepare(start, List.of(), service);
+    // 設定が未準備の間も再試行できるよう、IME の登録は探索のトランザクションと分けて保持する。
+    inputHooks.addHook(
+        ModernHook.aroundMethod(
             start,
-            new ModernHook.Callback() {
-              @Override
-              protected void beforeHookedMethod(ModernHook.Param p) {
-                if (retired || hotReloadGate.isRetired()) return;
-                restoreInputMethod((InputMethodService) p.thisObject);
-                // 設定の取得に失敗した場合だけ、入力開始時に初期化を再試行する。
-                synchronized (HookEntry.this) {
-                  if (installed || initializing || scanning || failed || protectedMode) {
-                    refresh();
-                    return;
+            ModernHook.before(
+                chain -> {
+                  if (!stopped()) {
+                    restoreInputMethod((InputMethodService) chain.getThisObject());
+                    statusReporter.retryIfDue();
+                    if (!scanning && (!installed || configUnavailable)) requestRefresh();
+                    else if (installed && System.nanoTime() >= nextRemoteProbe)
+                      requestRemoteProbe();
                   }
-                }
-                bootstrap(c, loader, app, null);
-              }
-            }));
+                  return ModernHook.PROCEED;
+                })));
+    inputHooks.commit();
   }
 
-  protected final boolean prepareAndRetireLiveUpdate(XposedModuleInterface.HotReloadingParam param) {
+  protected final boolean prepareAndRetireLiveUpdate(
+      XposedModuleInterface.HotReloadingParam param) {
     Consumer<Boolean> completion;
     synchronized (this) {
-      if (retired || initializing || scanning || !installed || hostLoader == null || protectedMode)
-        return false;
+      if (retired || scanning || !installed || hostLoader == null || protectedMode) return false;
       param.setSavedInstanceState(new Object[] {context, hostLoader, ime.get()});
-      completion = retireLiveUpdate();
+      retired = true;
+      stopResources(true);
+      completion = takeCompletionLocked();
     }
     // ゲートの書き込みロックも解放された後に、旧世代のフックを解除する。
     if (completion != null) hotReloadGate.addRetireAction(() -> completion.accept(false));
     return true;
   }
 
-  /** 保存と同じモニタ内で停止し、登録済みフックの解除は次の世代に任せる。 */
-  private synchronized Consumer<Boolean> retireLiveUpdate() {
-    retired = true;
+  /** ホット更新時のフックハンドルの解除は、新世代が登録を終えてから行う。 */
+  private synchronized void stopResources(boolean hotReload) {
     discoveryGeneration++;
     scanning = false;
-    AutoDeoptSession session = deoptSession;
-    deoptSession = null;
-    if (session != null) cancelSafely(session::retire);
-    cancelSafely(discoveryExecutor::shutdownNow);
-    SharedPreferences currentRemote = remote;
-    remote = null;
-    if (currentRemote != null)
-      cancelSafely(() -> currentRemote.unregisterOnSharedPreferenceChangeListener(remoteChanges));
-    if (main != null) cancelSafely(() -> main.removeCallbacksAndMessages(null));
+    enabled = false;
+    detachRemote();
     detachObserver();
-    return takeCompletionLocked();
+    if (main != null) cancelSafely(() -> main.removeCallbacksAndMessages(null));
+    discoveryExecutor.getQueue().clear();
+    discoveryExecutor.shutdown();
+    AutoDeoptSession session = deoptSession;
+    deoptimizer = null;
+    deoptSession = null;
+    if (session != null) {
+      if (hotReload) hotReloadGate.addRequiredRetireAction(session.asRetireHandle());
+      else
+        cancelSafely(
+            () -> {
+              if (!session.awaitRetire()) log("DEOPT_RETIRE_TIMEOUT");
+            });
+    }
+    if (hotReload) statusReporter.close(true);
+    ime.clear();
+    profile = null;
+    hostApp = null;
+    hostLoader = null;
   }
 
-  private synchronized void detachObserver() {
+  /** 処理済みの失敗では、先行登録も含めて元に戻した後に試行を閉じる。 */
+  private void finishTerminal() {
+    inputHooks.releaseAll();
+    stopResources(false);
+    if (startupRecord != null)
+      cancelSafely(() -> startupRecord.edit().putBoolean("hooks_active", false).commit());
+    cancelSafely(crashGuard::finishAttempt);
+    try {
+      report(protectedMode ? "protected" : "unsupported");
+    } finally {
+      statusReporter.close(false);
+    }
+  }
+
+  private void detachRemote() {
+    SharedPreferences current = remote;
+    remote = null;
+    if (current != null)
+      cancelSafely(() -> current.unregisterOnSharedPreferenceChangeListener(remoteChanges));
+  }
+
+  private void detachObserver() {
     ContentObserver current = observer;
     observer = null;
     if (current != null)
@@ -278,148 +297,115 @@ public class HookEntry extends XposedModule {
   }
 
   protected final void restoreInputMethod(InputMethodService service) {
-    ime = new WeakReference<>(service);
+    if (ime.get() != service) ime = new WeakReference<>(service);
   }
 
-  private synchronized void initialize(
-      ClassLoader loader, ApplicationInfo app, HookTransaction transaction) {
-    initializing = true;
+  private boolean beginGuard() {
+    var guard = context.createDeviceProtectedStorageContext().getSharedPreferences(GUARD_PREFS, 0);
+    long now = SystemClock.elapsedRealtime(), wall = System.currentTimeMillis(), boot = wall - now;
+    long hostVersion = -1L;
     try {
-      if (!refresh()) return;
-      if (!usingRemote && observer == null) {
-        try {
-          ContentObserver config = new ContentObserver(main) {
-            @Override
-            public void onChange(boolean self) {
-              if (!retired && !hotReloadGate.isRetired()) refresh();
-            }
-          };
-          context.getContentResolver().registerContentObserver(ConfigProvider.URI, false, config);
-          observer = config;
-        } catch (RuntimeException unavailable) {
-          enabled = false;
-          log("CONFIG_UNAVAILABLE: open Simeji Clean, then show the keyboard again");
-          return;
-        }
-      }
-      var guard = context.createDeviceProtectedStorageContext().getSharedPreferences(GUARD_PREFS, 0);
-      long now = SystemClock.elapsedRealtime(),
-          wall = System.currentTimeMillis(),
-          boot = wall - now;
-      long hostVersion = -1L;
-      try {
-        hostVersion =
-            context.getPackageManager().getPackageInfo(ConfigProvider.HOST, 0).getLongVersionCode();
-      } catch (Throwable ignored) {
-      }
-      // モジュール更新・Simeji 更新・OS 更新・手動リセット時は保護モードを自動リセットする。
-      boolean sameEpoch =
-          StartupGuard.sameGeneration(
-              guard.getInt("module_version", -1),
-              BuildConfig.VERSION_CODE,
-              guard.getLong("host_version", -1L),
-              hostVersion,
-              guard.getString("fingerprint", ""),
-              Build.FINGERPRINT,
-              guard.getLong("epoch", -1),
-              epoch);
-      boolean
-          recent =
-              StartupGuard.recent(guard.getLong("boot", 0), boot, guard.getLong("start", -1), now),
-          crashed = false;
-      if (sameEpoch && recent && !guard.getBoolean("blocked", false)) {
-        var exits =
-            context
-                .getSystemService(ActivityManager.class)
-                .getHistoricalProcessExitReasons(null, guard.getInt("pid", -1), 1);
-        if (!exits.isEmpty()) {
-          var exit = exits.get(0);
-          if (process.equals(exit.getProcessName())
-              && exit.getTimestamp() >= guard.getLong("wall", Long.MAX_VALUE)) {
-            int reason = exit.getReason();
-            boolean isJavaCrash = reason == ApplicationExitInfo.REASON_CRASH;
-            boolean isNativeCrash = reason == ApplicationExitInfo.REASON_CRASH_NATIVE;
-            String trace = null;
-            if (isJavaCrash) {
-              try {
-                trace = StartupGuard.readTraceSnippet(exit.getTraceInputStream());
-              } catch (Throwable ignored) {
-              }
-            }
-            List<String> hookHints = parseHookHints(guard.getString("hook_classes", ""));
-            crashed =
-                StartupGuard.shouldCountCrash(
-                    isJavaCrash, isNativeCrash, exit.getImportance(), trace, hookHints);
-          }
-        }
-      }
-      var startup =
-          StartupGuard.next(
-              guard.getInt("crashes", 0),
-              guard.getBoolean("blocked", false),
-              sameEpoch,
-              recent,
-              crashed);
-      protectedMode = startup.blocked();
-      // 直後の探索やフック初期化でクラッシュしても記録が失われないよう同期 commit() で保存する。
-      guard
-          .edit()
-          .putInt("crashes", startup.crashes())
-          .putBoolean("blocked", startup.blocked())
-          .putInt("pid", android.os.Process.myPid())
-          .putLong("start", now)
-          .putLong("wall", wall)
-          .putLong("boot", boot)
-          .putLong("epoch", epoch)
-          .putInt("module_version", BuildConfig.VERSION_CODE)
-          .putLong("host_version", hostVersion)
-          .putString("fingerprint", Build.FINGERPRINT)
-          .commit();
-      if (protectedMode) {
-        report("protected");
-        return;
-      }
-      if (!crashGuard.beginAttempt(context, BuildConfig.VERSION_CODE, epoch)) {
-        protectedMode = true;
-        report("protected");
-        log("CRASH_GUARD_BLOCKED");
-        return;
-      }
-      // キャッシュヒット時は即座にフックを適用し、キャッシュミス時のみ専用バックグラウンドで DEX 解析する。
-      var cached = PopupDiscovery.loadCached(context, loader, app);
-      if (cached != null) {
-        applyBindings(cached, guard, transaction);
-        return;
-      }
-      startBackgroundDiscovery(loader, app, transaction);
-    } catch (Throwable error) {
-      discoveryFailed(error);
-    } finally {
-      initializing = false;
+      hostVersion =
+          context.getPackageManager().getPackageInfo(ConfigProvider.HOST, 0).getLongVersionCode();
+    } catch (Throwable ignored) {
     }
+    // モジュール更新・Simeji 更新・OS 更新・手動リセット時は保護モードを自動リセットする。
+    boolean sameEpoch =
+        StartupGuard.sameGeneration(
+            guard.getInt("module_version", -1),
+            BuildConfig.VERSION_CODE,
+            guard.getLong("host_version", -1L),
+            hostVersion,
+            guard.getString("fingerprint", ""),
+            Build.FINGERPRINT,
+            guard.getLong("epoch", -1),
+            epoch);
+    boolean recent =
+        StartupGuard.recent(guard.getLong("boot", 0), boot, guard.getLong("start", -1), now);
+    boolean crashed = false;
+    int previousPid = guard.getInt("pid", -1);
+    boolean hooksActive = guard.getBoolean("hooks_active", false);
+    if (sameEpoch
+        && recent
+        && hooksActive
+        && previousPid > 0
+        && !guard.getBoolean("blocked", false)) {
+      var exits =
+          context
+              .getSystemService(ActivityManager.class)
+              .getHistoricalProcessExitReasons(null, previousPid, 1);
+      if (!exits.isEmpty()) {
+        var exit = exits.get(0);
+        crashed =
+            process.equals(exit.getProcessName())
+                && StartupGuard.shouldCountCrash(
+                    exit.getReason(),
+                    exit.getImportance(),
+                    exit.getPid(),
+                    exit.getTimestamp(),
+                    previousPid,
+                    guard.getLong("wall", -1),
+                    wall,
+                    hooksActive);
+      }
+    }
+    var startup =
+        StartupGuard.next(
+            guard.getInt("crashes", 0),
+            guard.getBoolean("blocked", false),
+            sameEpoch,
+            recent,
+            crashed);
+    protectedMode = startup.blocked();
+    // 直後の探索やフック初期化でクラッシュしても記録が失われないよう同期 commit() で保存する。
+    startupRecord = guard;
+    guard
+        .edit()
+        .putBoolean("hooks_active", !protectedMode)
+        .remove("hook_classes")
+        .putInt("crashes", startup.crashes())
+        .putBoolean("blocked", startup.blocked())
+        .putInt("pid", android.os.Process.myPid())
+        .putLong("start", now)
+        .putLong("wall", wall)
+        .putLong("boot", boot)
+        .putLong("epoch", epoch)
+        .putInt("module_version", BuildConfig.VERSION_CODE)
+        .putLong("host_version", hostVersion)
+        .putString("fingerprint", Build.FINGERPRINT)
+        .commit();
+    if (protectedMode) return false;
+    if (crashGuard.beginAttempt(context, BuildConfig.VERSION_CODE, epoch)) return true;
+    protectedMode = true;
+    log("CRASH_GUARD_BLOCKED");
+    return false;
   }
 
   private void discoveryFailed(Throwable error) {
     failed = true;
+    installed = false;
     enabled = false;
-    report("unsupported");
     log("DISCOVERY_STOP " + error.getClass().getSimpleName() + ": " + error.getMessage());
   }
 
-  /** 探索が受理された場合だけ、フックの確定と完了通知を探索側へ引き継ぐ。 */
-  private void startBackgroundDiscovery(
-      ClassLoader loader, ApplicationInfo app, HookTransaction transaction) {
-    final int expectedGeneration = discoveryGeneration;
-    final Context hostContext = context;
-    log("DISCOVERY_ASYNC_START");
+  /** 設定・起動記録・キャッシュの検証も含め、入力処理中には同期通信や ZIP 走査をしない。 */
+  private void startBackgroundDiscovery() {
+    int generation = discoveryGeneration;
+    HookTransaction transaction = new HookTransaction();
     discoveryExecutor.execute(
         () -> {
+          log("DISCOVERY_ASYNC_START");
           Runnable result;
           try {
-            var bindings = PopupDiscovery.discoverAndCache(hostContext, loader, app);
-            result = () -> completeBackgroundDiscovery(expectedGeneration, bindings, null, transaction);
+            if (!refresh(false)) {
+              deferDiscovery();
+              return;
+            }
+            PopupDiscovery.Bindings bindings =
+                beginGuard() ? PopupDiscovery.load(context, hostLoader, hostApp) : null;
+            result = () -> completeBackgroundDiscovery(generation, bindings, null, transaction);
           } catch (Throwable error) {
-            result = () -> completeBackgroundDiscovery(expectedGeneration, null, error, transaction);
+            result = () -> completeBackgroundDiscovery(generation, null, error, transaction);
           }
           try {
             if (main.post(result)) return;
@@ -432,18 +418,24 @@ public class HookEntry extends XposedModule {
     scanning = true;
   }
 
-  /** Looper 終了時にはメインスレッドの処理を待たずに旧フックを解放する。 */
-  final void abandonBackgroundDiscovery(HookTransaction transaction) {
+  /** 設定未取得だけは終端扱いにせず、次の入力開始または設定通知で再試行する。 */
+  private void deferDiscovery() {
     Consumer<Boolean> completion;
     synchronized (this) {
       scanning = false;
       completion = takeCompletionLocked();
     }
-    transaction.rollback();
     if (completion != null) completion.accept(false);
   }
 
-  /** バックグラウンド解析の完了結果をメイン Looper 上で検証・適用する。 */
+  final void abandonBackgroundDiscovery(HookTransaction transaction) {
+    completeBackgroundDiscovery(
+        discoveryGeneration,
+        null,
+        new IllegalStateException("Discovery result rejected"),
+        transaction);
+  }
+
   final void completeBackgroundDiscovery(
       int expectedGeneration,
       PopupDiscovery.Bindings bindings,
@@ -451,33 +443,41 @@ public class HookEntry extends XposedModule {
       HookTransaction transaction) {
     Consumer<Boolean> completion = null;
     boolean installedSuccess = false;
+    boolean terminal = false;
     try {
       synchronized (this) {
+        if (!scanning) return;
         scanning = false;
         completion = takeCompletionLocked();
-        if (retired
-            || hotReloadGate.isRetired()
-            || expectedGeneration != discoveryGeneration
-            || installed
-            || protectedMode) return;
+        if (retired || hotReloadGate.isRetired() || installed) return;
+        terminal = true;
+        if (protectedMode) return;
         try {
+          if (expectedGeneration != discoveryGeneration)
+            throw new IllegalStateException("Stale discovery");
           if (error != null) throw error;
-          var guard =
-              context.createDeviceProtectedStorageContext().getSharedPreferences(GUARD_PREFS, 0);
-          applyBindings(bindings, guard, transaction);
+          applyBindings(bindings, transaction);
           installedSuccess = true;
+          terminal = false;
         } catch (Throwable failure) {
           discoveryFailed(failure);
         }
       }
     } finally {
-      if (!installedSuccess) transaction.rollback();
-      if (completion != null) completion.accept(installedSuccess);
+      try {
+        if (terminal) {
+          transaction.releaseAll();
+          finishTerminal();
+        } else if (!installedSuccess) {
+          transaction.rollback();
+        }
+      } finally {
+        if (completion != null) completion.accept(installedSuccess);
+      }
     }
   }
 
-  private void applyBindings(
-      PopupDiscovery.Bindings bindings, SharedPreferences guard, HookTransaction transaction) {
+  private void applyBindings(PopupDiscovery.Bindings bindings, HookTransaction transaction) {
     PopupDiscovery.Profile search = bindings.search();
     PopupDiscovery.CampaignProfile campaign = bindings.campaign();
     // 片方の登録に失敗しても、成功した機能は有効にする。
@@ -486,42 +486,16 @@ public class HookEntry extends XposedModule {
     boolean campaignInstalled = campaign != null && installCampaign(campaign, transaction);
     if (installedSearch == null && !campaignInstalled)
       throw new IllegalStateException("No popup hook installed");
-    String hints = collectHookHints(installedSearch, campaignInstalled ? campaign : null);
-    if (!hints.isEmpty()) {
-      guard.edit().putString("hook_classes", hints).commit();
-    }
-    crashGuard.markHealthy(context, BuildConfig.VERSION_CODE, epoch);
-    report(enabled ? "ready" : "off");
-    log("READY api=102 build=" + BuildConfig.BUILD_TOKEN);
     transaction.commit();
     profile = installedSearch;
     installed = true;
+    deoptimizer = null;
+    cancelSafely(crashGuard::finishAttempt);
+    report(enabled ? "ready" : "off");
+    log("READY api=102 build=" + BuildConfig.BUILD_TOKEN);
   }
 
-  private static String collectHookHints(
-      PopupDiscovery.Profile search, PopupDiscovery.CampaignProfile campaign) {
-    LinkedHashSet<String> names = new LinkedHashSet<>();
-    if (search != null) {
-      names.add(search.popup().getName());
-      names.add(search.gate().getDeclaringClass().getName());
-    }
-    if (campaign != null) {
-      names.add(campaign.filter().getDeclaringClass().getName());
-    }
-    return String.join("\n", names);
-  }
-
-  private static List<String> parseHookHints(String stored) {
-    if (stored == null || stored.isBlank()) return List.of();
-    List<String> result = new ArrayList<>();
-    for (String line : stored.split("\n")) {
-      String trimmed = line.trim();
-      if (!trimmed.isEmpty()) result.add(trimmed);
-    }
-    return result;
-  }
-
-  private static ThreadPoolExecutor createDiscoveryExecutor() {
+  private static ThreadPoolExecutor createExecutor(String name) {
     ThreadPoolExecutor executor =
         new ThreadPoolExecutor(
             1,
@@ -530,7 +504,7 @@ public class HookEntry extends XposedModule {
             TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(),
             task -> {
-              Thread thread = new Thread(task, "SimejiCleanDiscovery");
+              Thread thread = new Thread(task, name);
               thread.setDaemon(true);
               return thread;
             });
@@ -540,33 +514,33 @@ public class HookEntry extends XposedModule {
 
   private boolean installSearch(PopupDiscovery.Profile search, HookTransaction transaction) {
     try {
-      deoptimize(search.gate(), search.callers());
-      deoptSession.record(search.gate());
-      deoptSession.deoptimizeClassesSync(search.gate().getDeclaringClass(), search.popup());
-      deoptSession.deoptimizeSync(search.callers());
+      deoptimizer.prepare(
+          search.gate(), search.callers(), search.gate().getDeclaringClass(), search.popup());
       transaction.addHook(
-          ModernHook.hookMethod(
+          ModernHook.aroundMethod(
               search.gate(),
-              new ModernHook.Callback() {
-                @Override
-                protected void beforeHookedMethod(ModernHook.Param p) {
-                  if (!installed || retired || failed || protectedMode || !enabled) return;
-                  if (p.args[0] == null || p.args[0].getClass() != search.popup()) return;
-                  try {
-                    InputMethodService service = ime.get();
-                    EditorInfo editor = service == null ? null : service.getCurrentInputEditorInfo();
-                    if (editor != null && "com.android.vending".equals(editor.packageName)) {
-                      p.setResult(search.cancel());
-                      report("blocked");
+              ModernHook.before(
+                  chain -> {
+                    if (!installed || !enabled || stopped()) return ModernHook.PROCEED;
+                    Object popup = chain.getArg(0);
+                    if (popup == null || popup.getClass() != search.popup())
+                      return ModernHook.PROCEED;
+                    try {
+                      InputMethodService service = ime.get();
+                      EditorInfo editor =
+                          service == null ? null : service.getCurrentInputEditorInfo();
+                      if (editor != null && "com.android.vending".equals(editor.packageName)) {
+                        report("blocked");
+                        return search.cancel();
+                      }
+                    } catch (Throwable error) {
+                      failed = true;
+                      enabled = false;
+                      report("error");
+                      log("HOOK_STOP " + error.getClass().getSimpleName());
                     }
-                  } catch (Throwable error) {
-                    failed = true;
-                    enabled = false;
-                    report("error");
-                    log("HOOK_STOP " + error.getClass().getSimpleName());
-                  }
-                }
-              }));
+                    return ModernHook.PROCEED;
+                  })));
       return true;
     } catch (RuntimeException | LinkageError error) {
       log("POPUP_HOOK_UNAVAILABLE search: " + error.getClass().getSimpleName());
@@ -577,26 +551,24 @@ public class HookEntry extends XposedModule {
   private boolean installCampaign(
       PopupDiscovery.CampaignProfile campaign, HookTransaction transaction) {
     try {
-      deoptimize(campaign.filter(), campaign.callers());
-      deoptSession.record(campaign.filter());
-      deoptSession.deoptimizeClassesSync(campaign.filter().getDeclaringClass());
-      deoptSession.deoptimizeSync(campaign.callers());
+      deoptimizer.prepare(
+          campaign.filter(), campaign.callers(), campaign.filter().getDeclaringClass());
       transaction.addHook(
-          ModernHook.hookMethod(
+          ModernHook.aroundMethod(
               campaign.filter(),
-              new ModernHook.Callback() {
-                @Override
-                protected void beforeHookedMethod(ModernHook.Param p) {
-                  if (!installed || retired || failed || protectedMode || !enabled) return;
-                  try {
-                    if (!campaign.isKeyboardCampaign(p.thisObject)) return;
-                    p.setResult(false);
-                    report("blocked");
-                  } catch (IllegalAccessException error) {
-                    log("POPUP_READ_UNAVAILABLE campaign: " + error.getClass().getSimpleName());
-                  }
-                }
-              }));
+              ModernHook.before(
+                  chain -> {
+                    if (!installed || !enabled || stopped()) return ModernHook.PROCEED;
+                    try {
+                      if (campaign.isKeyboardCampaign(chain.getThisObject())) {
+                        report("blocked");
+                        return false;
+                      }
+                    } catch (IllegalAccessException error) {
+                      log("POPUP_READ_UNAVAILABLE campaign: " + error.getClass().getSimpleName());
+                    }
+                    return ModernHook.PROCEED;
+                  })));
       return true;
     } catch (RuntimeException | LinkageError error) {
       log("POPUP_HOOK_UNAVAILABLE campaign: " + error.getClass().getSimpleName());
@@ -604,43 +576,71 @@ public class HookEntry extends XposedModule {
     }
   }
 
-  private static void deoptimize(Method method, List<Executable> callers) {
-    if (!ModernHook.deoptimize(method))
-      throw new IllegalStateException("Popup deoptimization unavailable");
-    for (var caller : callers)
-      if (!ModernHook.deoptimize(caller))
-        throw new IllegalStateException("Caller deoptimization unavailable");
+  private void requestRefresh() {
+    if (stopped() || !refreshQueued.compareAndSet(false, true)) return;
+    try {
+      discoveryExecutor.execute(
+          () -> {
+            refreshQueued.set(false);
+            if (stopped()) return;
+            if (!installed && !scanning) bootstrap(context, hostLoader, hostApp, null);
+            else refresh(false);
+          });
+    } catch (RejectedExecutionException ignored) {
+      refreshQueued.set(false);
+    }
+  }
+
+  /** 設定の通知を受け取れない場合だけ、入力時に間隔を空けて Vector への再接続を試す。 */
+  private void requestRemoteProbe() {
+    nextRemoteProbe = Long.MAX_VALUE;
+    try {
+      discoveryExecutor.execute(() -> refresh(true));
+    } catch (RejectedExecutionException ignored) {
+      // 世代交代後の再接続は不要。
+    }
   }
 
   final synchronized ConfigSnapshot readRemoteConfig() {
-    if (retired || hotReloadGate.isRetired()) return null;
-    SharedPreferences currentRemote = remote;
-    if (currentRemote == null) {
-      try {
-        var preferences = getRemotePreferences(ConfigSnapshot.GROUP);
-        preferences.registerOnSharedPreferenceChangeListener(remoteChanges);
-        remote = preferences;
-        currentRemote = preferences;
-      } catch (RuntimeException | LinkageError unavailable) {
-        // リモート設定を使えない環境では従来のプロバイダから読み込む。
+    if (stopped()) return null;
+    try {
+      if (remote == null) {
+        remote = getRemotePreferences(ConfigSnapshot.GROUP);
+        remote.registerOnSharedPreferenceChangeListener(remoteChanges);
       }
+      nextRemoteProbe = Long.MAX_VALUE;
+      return ConfigSnapshot.remote(remote);
+    } catch (RuntimeException | LinkageError unavailable) {
+      detachRemote();
+      nextRemoteProbe = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      return null;
     }
-    return currentRemote == null ? null : ConfigSnapshot.remote(currentRemote);
   }
 
-  private synchronized ConfigSnapshot readConfig() {
-    if (retired || hotReloadGate.isRetired() || context == null) return null;
-    ConfigSnapshot config = readRemoteConfig();
+  private ConfigSnapshot readConfig(ConfigSnapshot config) {
     if (config != null) {
-      if (!usingRemote) {
-        usingRemote = true;
-        detachObserver();
-        log("CONFIG_SOURCE vector");
-      }
+      if (!usingRemote) log("CONFIG_SOURCE vector");
+      usingRemote = true;
+      detachObserver();
       return config;
     }
+    usingRemote = false;
+    ContentResolver resolver = context.getContentResolver();
+    if (observer == null) {
+      ContentObserver changes =
+          new ContentObserver(main) {
+            @Override
+            public void onChange(boolean self) {
+              if (!usingRemote) requestRefresh();
+            }
+          };
+      resolver.registerContentObserver(ConfigProvider.URI, false, changes);
+      observer = changes;
+      log("CONFIG_SOURCE provider");
+    }
+    // 初回もフォールバック時も、登録後に取得した値だけを採用する。
     try (ContentProviderClient client =
-        context.getContentResolver().acquireUnstableContentProviderClient(ConfigProvider.URI)) {
+        resolver.acquireUnstableContentProviderClient(ConfigProvider.URI)) {
       if (client == null) throw new IllegalStateException("Configuration unavailable");
       try (var cursor = client.query(ConfigProvider.URI, null, null, null, null)) {
         if (cursor == null || !cursor.moveToFirst())
@@ -652,59 +652,63 @@ public class HookEntry extends XposedModule {
     }
   }
 
-  private synchronized boolean refresh() {
-    if (retired || hotReloadGate.isRetired() || context == null) return false;
+  private synchronized boolean refresh(boolean remoteProbe) {
+    if (stopped() || context == null) return false;
     try {
-      ConfigSnapshot config = readConfig();
-      if (retired || hotReloadGate.isRetired() || config == null) return false;
+      ConfigSnapshot vector = readRemoteConfig();
+      // 再接続に失敗しても、監視中の Provider に変更がなければキャッシュを維持する。
+      if (remoteProbe && vector == null && !usingRemote && !configUnavailable && observer != null)
+        return true;
+      ConfigSnapshot config = readConfig(vector);
+      if (stopped()) return false;
       boolean wasEnabled = enabled;
-      enabled = !failed && config.enabled();
+      enabled = config.enabled();
       epoch = config.epoch();
-      InputMethodService service = ime.get();
-      if (!wasEnabled && enabled && !protectedMode && profile != null && service != null) {
-        var editor = service.getCurrentInputEditorInfo();
-        if (editor != null && "com.android.vending".equals(editor.packageName))
-          profile.closer().invoke(profile.accessor().invoke(null), profile.popup());
-      }
-      if (installed || protectedMode)
-        report(protectedMode ? "protected" : failed ? "error" : enabled ? "ready" : "off");
+      configUnavailable = false;
+      if (!wasEnabled && enabled && profile != null) main.post(this::closeVisibleSearch);
+      if (installed) report(enabled ? "ready" : "off");
       return true;
     } catch (Throwable error) {
-      if (retired || hotReloadGate.isRetired()) return false;
+      if (stopped()) return false;
       enabled = false;
+      configUnavailable = true;
       report("error");
       log("CONFIG_UNAVAILABLE: open Simeji Clean, then show the keyboard again");
       return false;
     }
   }
 
-  private synchronized void report(String state) {
-    if (retired || hotReloadGate.isRetired() || context == null) return;
-    if (!state.equals(currentStatus)) {
-      currentStatus = state;
-      log("STATE " + state);
-    }
-    long now = SystemClock.elapsedRealtime();
-    if (state.equals(deliveredStatus) || now < nextStatusRetry) return;
+  private synchronized void closeVisibleSearch() {
+    if (stopped() || !enabled || profile == null) return;
     try {
-      Bundle data = new Bundle();
-      data.putString("state", state);
-      data.putString("build", BuildConfig.BUILD_TOKEN);
-      if (usingRemote && !companionAvailable()) {
-        nextStatusRetry = now + 5000;
-        return;
-      }
-      try (ContentProviderClient client =
-          context.getContentResolver().acquireUnstableContentProviderClient(ConfigProvider.URI)) {
-        if (client == null) {
-          nextStatusRetry = now + 5000;
-          return;
-        }
-        client.call("status", null, data);
-      }
-      deliveredStatus = state;
+      InputMethodService service = ime.get();
+      EditorInfo editor = service == null ? null : service.getCurrentInputEditorInfo();
+      if (editor != null && "com.android.vending".equals(editor.packageName))
+        profile.closer().invoke(profile.accessor().invoke(null), profile.popup());
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+      log("POPUP_CLOSE_FAILED " + error.getClass().getSimpleName());
+    }
+  }
+
+  private void report(String state) {
+    if (!retired && !hotReloadGate.isRetired()) statusReporter.report(state);
+  }
+
+  private boolean sendStatus(String state) {
+    if (retired || context == null) return false;
+    log("STATE " + state);
+    if (usingRemote && !companionAvailable()) return false;
+    Bundle data = new Bundle();
+    data.putString("state", state);
+    data.putString("build", BuildConfig.BUILD_TOKEN);
+    data.putInt("versionCode", BuildConfig.VERSION_CODE);
+    try (ContentProviderClient client =
+        context.getContentResolver().acquireUnstableContentProviderClient(ConfigProvider.URI)) {
+      if (client == null || retired) return false;
+      client.call("status", null, data);
+      return true;
     } catch (RemoteException | RuntimeException ignored) {
-      nextStatusRetry = now + 5000;
+      return false;
     }
   }
 

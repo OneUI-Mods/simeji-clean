@@ -5,7 +5,7 @@ import java.util.*;
 import org.jf.dexlib2.*;
 import org.jf.dexlib2.iface.ClassDef;
 
-/** Offline inspection. Supply APK paths and the current advertising layout resource ID. */
+/** 広告レイアウトのリソース ID と APK のパスを指定してオフラインで解析する。 */
 public final class InspectApk {
   public static void main(String[] args) throws Exception {
     if (args.length < 2)
