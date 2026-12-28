@@ -1,12 +1,12 @@
 # Simeji Clean
 
-[日本語](README.md) · English
+[日本語](README.md) | **English** | [한국어](docs/README.ko.md) | [简体中文](docs/README.zh-CN.md) | [繁體中文](docs/README.zh-TW.md) | [Русский](docs/README.ru.md) | [Português (Brasil)](docs/README.pt-BR.md) | [Bahasa Indonesia](docs/README.id.md) | [Türkçe](docs/README.tr.md) | [Español](docs/README.es.md)
 
 Simeji Clean is an Xposed module that hides automatic campaign popups (such as the conversion quiz) when the keyboard opens. It also hides the ad panel Simeji displays in Google Play Store search.
 
 Normal keys, skins, conversion suggestions, and manually opened emoji, sticker, and kaomoji panels remain available.
 
-**v0.2.14** (`versionCode 22`) · Android 12 or later (`minSdk 31`) · Targets Android 16 (`targetSdk 36`)
+Android 12 or later (`minSdk 31`) · Targets Android 16 (`targetSdk 36`) · `arm64-v8a`
 
 ## Features
 
@@ -14,12 +14,19 @@ Normal keys, skins, conversion suggestions, and manually opened emoji, sticker, 
 - The status card uses an icon and a message to show when the module is ready, an ad was blocked, the hook is unconfirmed, the Simeji version is unsupported, or crash protection is active.
 - **Reload Simeji** restarts only Simeji. If Simeji was active, it becomes active again after the restart. If another keyboard was selected, it stays selected.
 - All screens share a Material 3 color scheme that follows the system light or dark mode. On supported devices, turn on **Material You** in the app to apply dynamic colors based on your wallpaper. The standard blue theme is used when the switch is off or the device does not support dynamic colors.
-- The app supports English, Japanese, Korean, Simplified Chinese, and Traditional Chinese. It uses the system language by default. On Android 13 or later, you can open language settings from the app.
 - The full-screen **Open-source licenses** view (`LicensesActivity`) brings together the full text of the app’s MIT License and the licenses of bundled and referenced libraries. Search by name, license, or ID and copy the license text or attribution notices.
+
+## Supported languages
+
+Both the app UI and README support **10 languages**:
+
+- Japanese, English, Korean, Simplified Chinese, Traditional Chinese, Russian, Portuguese (Brazil), Indonesian, Turkish, and Spanish
+
+The app follows your system language by default. On Android 13 or later, it supports OS per-app language settings (`localeConfig`), and you can open language settings directly from the app.
 
 ## Requirements
 
-- A 64-bit Arm device (`arm64-v8a`) running Android 12 or later.
+- A 64-bit Arm device (`arm64-v8a`) running Android 12 or later (`minSdk 31`; targets Android 16 / `targetSdk 36`).
 - A framework such as Vector that supports modern libxposed API 102. Legacy API 82 is unsupported.
 - Simeji (`com.adamrocker.android.input.simeji`). The on-device analysis used 23.7 (`versionCode 968`). The [initial device testing notes](docs/testing.md) cover 23.6.1 (`versionCode 966`).
 
@@ -60,7 +67,7 @@ Updating Simeji Clean or Simeji automatically resets crash protection. To resume
 
 ## Development and licensing
 
-The release APK targets only the `arm64-v8a` ABI and uses R8 to shrink code and resources. The build uses `localeFilters` to keep only the five supported locales (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`) and excludes unnecessary metadata. These optimizations reduce APK size and DEX memory use in the Simeji process.
+The release APK targets only the `arm64-v8a` ABI and uses R8 to shrink code and resources. The build uses `localeFilters` to keep only the 10 supported locales (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) and excludes unnecessary metadata. These optimizations reduce APK size and DEX memory use in the Simeji process.
 
 Simeji Clean is released under the [MIT License](LICENSE). Signing keys and third-party APKs are not included in the repository.
 
