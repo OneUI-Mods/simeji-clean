@@ -1,0 +1,29 @@
+<resources>
+<string name="app_name">Simeji Clean</string>
+<string name="description">Скрывает рекламные всплывающие окна Simeji и рекламную панель в поиске Google Play. Требуется Xposed API 102.</string>
+<string name="enabled">Скрывать промоакции</string>
+<string name="scope">Рекламные окна блокируются при открытии клавиатуры. Поисковая панель блокируется в Google Play.</string>
+<string name="pending">Хук не подтверждён</string>
+<string name="pending_note">Включите этот модуль в Vector, выберите только Simeji, затем перезагрузите Simeji.</string>
+<string name="ready">Готово</string>
+<string name="blocked">Рекламное окно заблокировано</string>
+<string name="unsupported">Эта версия Simeji не поддерживается</string>
+<string name="error">Хук остановлен после ошибки</string>
+<string name="guarded">Защита от сбоев активна</string>
+<string name="off">Выкл.</string>
+<string name="reload">Перезагрузить Simeji</string>
+<string name="root_request">Проверка прав root…</string>
+<string name="root_ok">Доступ root доступен для перезагрузки. Для скрытия рекламы root не требуется.</string>
+<string name="root_no">Доступ root недоступен. После изменения области действия в Vector перезагрузите Simeji вручную.</string>
+<string name="reload_confirm">Клавиатура ненадолго закроется. Перезагрузить только Simeji?</string>
+<string name="cancel">Отмена</string>
+<string name="done">Simeji перезагружен</string>
+<string name="failed">Не удалось перезагрузить Simeji</string>
+<string name="licenses">Лицензии с открытым исходным кодом</string>
+<string name="language">Язык приложения</string>
+<string name="reset">Сбросить защиту от сбоев</string>
+<string name="reset_done">Защита сбросится при следующей перезагрузке Simeji</string>
+<string name="privacy">Без разрешения на сеть. Вводимый текст и подсказки никогда не записываются.</string>
+<string name="config_save_failed">Не удалось сохранить настройки.</string>
+<string name="config_sync_pending">Сохранено в Vector. Локальное сохранение не удалось, попытка будет повторена.</string>
+</resources>

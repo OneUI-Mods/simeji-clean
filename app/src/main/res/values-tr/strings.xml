@@ -1,0 +1,29 @@
+<resources>
+<string name="app_name">Simeji Clean</string>
+<string name="description">Simeji tanıtım açılır pencerelerini ve Google Play aramasındaki reklam panelini gizler. Xposed API 102 gerekir.</string>
+<string name="enabled">Tanıtımları gizle</string>
+<string name="scope">Klavye açıldığında kampanya açılır pencereleri engellenir. Arama paneli Google Play\'de engellenir.</string>
+<string name="pending">Kanca doğrulanmadı</string>
+<string name="pending_note">Vector\'da bu modülü etkinleştirin, yalnızca Simeji\'yi seçin ve ardından Simeji\'yi yeniden yükleyin.</string>
+<string name="ready">Hazır</string>
+<string name="blocked">Reklam açılır penceresi engellendi</string>
+<string name="unsupported">Bu Simeji sürümü desteklenmiyor</string>
+<string name="error">Bir hata sonrası kanca durduruldu</string>
+<string name="guarded">Çökme koruması etkin</string>
+<string name="off">Kapalı</string>
+<string name="reload">Simeji\'yi yeniden yükle</string>
+<string name="root_request">Root izni kontrol ediliyor…</string>
+<string name="root_ok">Yeniden yükleme için root kullanılabilir. Reklamları gizlemek için root gerekmez.</string>
+<string name="root_no">Root kullanılamıyor. Vector kapsamını değiştirdikten sonra Simeji\'yi manuel olarak yeniden yükleyin.</string>
+<string name="reload_confirm">Klavye kısa süreliğine kapanacak. Yalnızca Simeji yeniden yüklensin mi?</string>
+<string name="cancel">İptal</string>
+<string name="done">Simeji yeniden yüklendi</string>
+<string name="failed">Simeji yeniden yüklenemedi</string>
+<string name="licenses">Açık kaynak lisansları</string>
+<string name="language">Uygulama dili</string>
+<string name="reset">Çökme korumasını sıfırla</string>
+<string name="reset_done">Koruma, Simeji bir sonraki kez yeniden yüklendiğinde sıfırlanacak</string>
+<string name="privacy">Ağ izni yoktur. Yazılan metinler ve öneriler asla kaydedilmez.</string>
+<string name="config_save_failed">Ayarlar kaydedilemedi.</string>
+<string name="config_sync_pending">Vector\'a kaydedildi. Yerel depolama başarısız oldu ve yeniden denenecek.</string>
+</resources>

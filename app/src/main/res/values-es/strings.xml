@@ -1,0 +1,29 @@
+<resources>
+<string name="app_name">Simeji Clean</string>
+<string name="description">Oculta los avisos promocionales de Simeji y el panel publicitario en la búsqueda de Google Play. Requiere Xposed API 102.</string>
+<string name="enabled">Ocultar promociones</string>
+<string name="scope">Los avisos de campañas se bloquean al abrir el teclado. El panel de búsqueda se bloquea en Google Play.</string>
+<string name="pending">Hook no confirmado</string>
+<string name="pending_note">Activa este módulo en Vector, selecciona solo Simeji y luego recarga Simeji.</string>
+<string name="ready">Listo</string>
+<string name="blocked">Aviso publicitario bloqueado</string>
+<string name="unsupported">Esta versión de Simeji no es compatible</string>
+<string name="error">Hook detenido tras un error</string>
+<string name="guarded">La protección contra cierres está activa</string>
+<string name="off">Desactivado</string>
+<string name="reload">Recargar Simeji</string>
+<string name="root_request">Comprobando permiso root…</string>
+<string name="root_ok">Root disponible para recargar. Ocultar anuncios no necesita root.</string>
+<string name="root_no">Root no disponible. Tras cambiar el ámbito en Vector, recarga Simeji manualmente.</string>
+<string name="reload_confirm">El teclado se cerrará brevemente. ¿Recargar solo Simeji?</string>
+<string name="cancel">Cancelar</string>
+<string name="done">Se recargó Simeji</string>
+<string name="failed">No se pudo recargar Simeji</string>
+<string name="licenses">Licencias de código abierto</string>
+<string name="language">Idioma de la aplicación</string>
+<string name="reset">Restablecer protección contra cierres</string>
+<string name="reset_done">La protección se restablecerá la próxima vez que se recargue Simeji</string>
+<string name="privacy">Sin permiso de red. El texto escrito y las sugerencias nunca se registran.</string>
+<string name="config_save_failed">No se pudieron guardar los ajustes.</string>
+<string name="config_sync_pending">Guardado en Vector. El almacenamiento local falló y se volverá a intentar.</string>
+</resources>

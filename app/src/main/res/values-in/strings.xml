@@ -1,0 +1,29 @@
+<resources>
+<string name="app_name">Simeji Clean</string>
+<string name="description">Menyembunyikan pop-up promosi Simeji dan panel iklan di pencarian Google Play. Memerlukan Xposed API 102.</string>
+<string name="enabled">Sembunyikan promosi</string>
+<string name="scope">Pop-up kampanye diblokir saat papan ketik dibuka. Panel pencarian diblokir di Google Play.</string>
+<string name="pending">Hook belum dikonfirmasi</string>
+<string name="pending_note">Aktifkan modul ini di Vector, pilih hanya Simeji, lalu muat ulang Simeji.</string>
+<string name="ready">Siap</string>
+<string name="blocked">Pop-up iklan diblokir</string>
+<string name="unsupported">Versi Simeji ini tidak didukung</string>
+<string name="error">Hook dihentikan setelah terjadi kesalahan</string>
+<string name="guarded">Perlindungan crash aktif</string>
+<string name="off">Nonaktif</string>
+<string name="reload">Muat ulang Simeji</string>
+<string name="root_request">Memeriksa izin root…</string>
+<string name="root_ok">Root tersedia untuk memuat ulang. Menyembunyikan iklan tidak memerlukan root.</string>
+<string name="root_no">Root tidak tersedia. Setelah mengubah cakupan Vector, muat ulang Simeji secara manual.</string>
+<string name="reload_confirm">Papan ketik akan tertutup sebentar. Muat ulang hanya Simeji?</string>
+<string name="cancel">Batal</string>
+<string name="done">Simeji telah dimuat ulang</string>
+<string name="failed">Tidak dapat memuat ulang Simeji</string>
+<string name="licenses">Lisensi sumber terbuka</string>
+<string name="language">Bahasa aplikasi</string>
+<string name="reset">Reset perlindungan crash</string>
+<string name="reset_done">Perlindungan akan direset saat Simeji dimuat ulang berikutnya</string>
+<string name="privacy">Tanpa izin jaringan. Teks yang diketik dan saran tidak pernah direkam.</string>
+<string name="config_save_failed">Tidak dapat menyimpan pengaturan.</string>
+<string name="config_sync_pending">Disimpan ke Vector. Penyimpanan lokal gagal dan akan dicoba ulang.</string>
+</resources>
