@@ -1,7 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:forceQueryable="true">
+<permission android:name="${applicationId}.permission.REQUEST_STATUS" android:protectionLevel="signature"/>
+<uses-permission android:name="${applicationId}.permission.REQUEST_STATUS"/>
 <queries><package android:name="com.adamrocker.android.input.simeji" /></queries>
 <application android:name=".SimejiCleanApplication" android:label="@string/app_name" android:description="@string/description" android:icon="@drawable/ic_keyboard" android:theme="@style/Theme.SimejiClean" android:allowBackup="false" android:supportsRtl="true" android:localeConfig="@xml/locales_config">
 <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 <activity android:name=".LicensesActivity" android:exported="false"/>
-<provider android:name=".ConfigProvider" android:authorities="${applicationId}.config" android:directBootAware="true" android:exported="true" android:grantUriPermissions="false"/>
+<provider android:name=".ConfigProvider" android:authorities="${applicationId}.config" android:directBootAware="true" android:exported="true" android:grantUriPermissions="false">
+    <grant-uri-permission android:path="/status"/>
+</provider>
 </application></manifest>

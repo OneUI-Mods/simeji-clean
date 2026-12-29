@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.UserManager
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /** ロック解除後、デバイス保護ストレージが未初期化のファイルだけを移行する。 */
 internal object ConfigStorage {
@@ -13,6 +14,15 @@ internal object ConfigStorage {
 
     fun config(context: Context) = open(context, PREFS_CONFIG)
     fun status(context: Context) = open(context, PREFS_STATUS)
+
+    /** 状態とビルド情報を一度に読み、別の起動や旧ビルドの報告を除外する。 */
+    fun currentStatus(preferences: SharedPreferences, boot: Long): String? {
+        val report = preferences.all
+        val reportedBoot = report["boot"] as? Long ?: return null
+        if (abs(reportedBoot - boot) >= 10_000 || report["versionCode"] != BuildConfig.VERSION_CODE ||
+            report["build"] != BuildConfig.BUILD_TOKEN) return null
+        return report["state"] as? String
+    }
 
     private fun open(context: Context, name: String): SharedPreferences {
         val device = context.createDeviceProtectedStorageContext()

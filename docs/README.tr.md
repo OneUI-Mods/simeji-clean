@@ -40,7 +40,7 @@ Root yetkisi olmayan standart bir cihazda yalnızca APK yüklemek yeterli değil
 3. Simeji’yi yeniden yükleyin ve Play Store aramasını açın. Cihazı yeniden başlatma veya yazılım yeniden başlatması gerekmez.
 4. Simeji Clean’deki durum kartını kontrol edin ve klavyenin üzerinde beyaz reklam panelinin artık görünmediğini doğrulayın.
 
-Kurulum veya güncelleme sonrasında ayarlara hemen erişilemezse Simeji Clean’i tekrar açıp klavyeyi yeniden getirin; giriş başladığında modül ayarları yeniden yüklemeyi dener.
+Kurulumdan veya güncellemeden sonra Simeji Clean’i açtığınızda uygulama, Simeji’de çalışan modülden güncel durumu ister. Durumu kontrol etmek için klavyeyi açmanız gerekmez.
 
 ## v0.2.0 sürümünden geçiş
 
@@ -68,7 +68,7 @@ Simeji Clean veya Simeji güncellendiğinde çökme koruması otomatik olarak s�
 
 ## Geliştirme ve lisans
 
-**0.2.18** (`versionCode 26`) — Uygulama, birim testleri ve APK inceleme aracı tamamen Kotlin’e taşındı.
+**0.2.19** (`versionCode 27`) — Klavye açılana kadar hook durumunun onaylanmamış olarak görünmesine neden olan sorun giderildi.
 
 Yayın APK’sı yalnızca `arm64-v8a` ABI’sini hedefler ve kod ile kaynakları küçültmek için R8 kullanır. Derleme, `localeFilters` ile yalnızca desteklenen 10 dili (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) tutar ve gereksiz meta verileri dışarıda bırakarak APK boyutunu ve Simeji sürecindeki DEX bellek kullanımını azaltır.
 

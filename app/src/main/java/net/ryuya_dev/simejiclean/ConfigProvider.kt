@@ -15,6 +15,8 @@ class ConfigProvider : ContentProvider() {
         @JvmField val URI: Uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.config")
         @JvmField val STATUS_URI: Uri = Uri.withAppendedPath(URI, "status")
         const val HOST = "com.adamrocker.android.input.simeji"
+        const val REQUEST_STATUS = BuildConfig.APPLICATION_ID + ".REQUEST_STATUS"
+        const val REQUEST_PERMISSION = BuildConfig.APPLICATION_ID + ".permission.REQUEST_STATUS"
     }
 
     override fun onCreate() = true

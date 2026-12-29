@@ -47,6 +47,7 @@ internal data class ConfigSnapshot(val enabled: Boolean, val privateNoLearn: Boo
         const val SYNCED = "vector_synced"
         const val GROUP = "simeji_clean"
         const val KEY = "configuration"
+        const val PING_KEY = "status_ping"
         private const val ENABLED = "enabled"
         private const val PRIVATE = "private_no_learn"
         private const val EPOCH = "epoch"

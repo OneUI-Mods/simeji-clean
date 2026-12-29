@@ -127,11 +127,6 @@ class HookLifecycleGuardsTest {
             entry.inputHooks.commit()
             val transaction = HookTransaction()
             transaction.addHook(handle { events.add("popup") })
-            entry.remote = proxy<SharedPreferences> { _, method, _ ->
-                assertEquals("unregisterOnSharedPreferenceChangeListener", method.name)
-                events.add("listener")
-                null
-            }
             // 候補なし・解析例外・登録なし・結果の配送失敗の順に再起動を模擬する。
             when (startup) {
                 1 -> entry.completeBackgroundDiscovery(0, null, IllegalStateException("No supported popups"), transaction)
@@ -140,12 +135,55 @@ class HookLifecycleGuardsTest {
                 else -> entry.abandonBackgroundDiscovery(transaction)
             }
             entry.abandonBackgroundDiscovery(transaction)
-            assertEquals(listOf("popup", "ime", "listener"), events)
+            assertEquals(listOf("popup", "ime"), events)
             assertTrue(entry.discoveryExecutor.isShutdown)
             assertFalse(entry.protectedMode)
             assertEquals("unsupported", entry.statusReporter.latest)
             assertFalse(SimejiCrashGuard().isBlocked(file, 24, host, 7L, time + 1))
             assertNull(entry.readRemoteConfig())
+        }
+    }
+
+    @Test
+    fun statusPingResendsLatestWithoutKeyboardOrRestartingTerminalHooks() {
+        for (state in listOf("ready", "blocked", "protected", "unsupported")) {
+            val worker = Executors.newSingleThreadExecutor()
+            val sent = mutableListOf<String>()
+            val reporter = StatusReporter(worker) { sent.add(it) }
+            val entry = HookEntry(reporter)
+            try {
+                val preferences = observeRemote(entry)
+                val terminal = state == "protected" || state == "unsupported"
+                if (terminal) {
+                    entry.scanning = true
+                    entry.protectedMode = state == "protected"
+                    entry.abandonBackgroundDiscovery(HookTransaction())
+                    assertTrue(entry.discoveryExecutor.isShutdown)
+                } else {
+                    markInstalled(entry)
+                    reporter.report(state)
+                }
+                worker.submit {}.get(5, TimeUnit.SECONDS)
+                assertEquals(listOf(state), sent)
+                val refresh = StatusRefresh()
+                var notifications = 0
+                refresh.request(100, null) { notifications++ }
+                refresh.request(101, preferences) { notifications++ }
+                refresh.request(102, preferences) { notifications++ }
+                worker.submit {}.get(5, TimeUnit.SECONDS)
+                assertEquals(1, notifications)
+                assertEquals(listOf(state, state), sent)
+                assertEquals(state, reporter.latest)
+                assertFalse(entry.scanning)
+                assertEquals(!terminal, entry.installed)
+                entry.retired = true
+                refresh.request(3_000, preferences) { notifications++ }
+                worker.submit {}.get(5, TimeUnit.SECONDS)
+                assertEquals(listOf(state, state), sent)
+            } finally {
+                reporter.close(true)
+                entry.discoveryExecutor.shutdownNow()
+            }
         }
     }
 
@@ -279,6 +317,42 @@ class HookLifecycleGuardsTest {
             releaseRead.countDown()
             workers.shutdownNow()
         }
+    }
+
+    private fun observeRemote(entry: HookEntry): SharedPreferences {
+        var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+        lateinit var preferences: SharedPreferences
+        var key: String? = null
+        val editor = proxy<SharedPreferences.Editor> { self, method, args ->
+            when (method.name) {
+                "putLong" -> self.also { key = args[0] as String }
+                "apply" -> {
+                    assertEquals("status_ping", key)
+                    checkNotNull(listener).onSharedPreferenceChanged(preferences, key)
+                }
+                else -> throw AssertionError(method)
+            }
+        }
+        preferences = proxy { _, method, args ->
+            when (method.name) {
+                "registerOnSharedPreferenceChangeListener" -> {
+                    listener = args[0] as SharedPreferences.OnSharedPreferenceChangeListener
+                }
+                "unregisterOnSharedPreferenceChangeListener" -> {
+                    assertSame(listener, args[0])
+                    listener = null
+                }
+                "getString" -> "1:1:42"
+                "edit" -> editor
+                else -> throw AssertionError(method)
+            }
+        }
+        entry.attachFramework(proxy<XposedInterface> { _, method, _ ->
+            assertEquals("getRemotePreferences", method.name)
+            preferences
+        }) {}
+        assertEquals(ConfigSnapshot(true, 42), entry.readRemoteConfig())
+        return preferences
     }
 
     private fun trackCompletion(entry: HookEntry, results: MutableList<Boolean>, calls: AtomicInteger): (Boolean) -> Unit {

@@ -40,7 +40,7 @@ Android 12 以上（`minSdk 31`）· 目標 Android 16（`targetSdk 36`）· `ar
 3. 重新載入 Simeji 並開啟 Play 商店搜尋列。無需重新啟動或軟重啟裝置。
 4. 檢視 Simeji Clean 狀態卡片，並確認鍵盤上方不再出現白色廣告面板。
 
-若初次安裝或更新後未能讀取設定，請重新開啟 Simeji Clean 後再喚出鍵盤；開始輸入時模組會自動重試讀取設定。
+初次安裝或更新後，開啟 Simeji Clean 即可向 Simeji 中執行的模組要求最新狀態，無須叫出鍵盤。
 
 ## 從 v0.2.0 移轉
 
@@ -68,7 +68,7 @@ Android 12 以上（`minSdk 31`）· 目標 Android 16（`targetSdk 36`）· `ar
 
 ## 開發與授權
 
-**0.2.18** (`versionCode 26`) — 應用程式、單元測試與 APK 分析工具已全部移轉至 Kotlin。
+**0.2.19** (`versionCode 27`) — 修正了叫出鍵盤前一直顯示掛鉤狀態未確認的問題。
 
 發行版 APK 僅針對 `arm64-v8a` ABI 並以 R8 縮減程式碼與資源；透過 `localeFilters` 僅保留支援的 10 種語系（`en`、`ja`、`ko`、`b+zh+Hans`、`b+zh+Hant`、`ru`、`pt-rBR`、`in`、`tr`、`es`）並移除多餘中繼資料，降低 APK 體積與 Simeji 程序內的 DEX 記憶體占用。
 

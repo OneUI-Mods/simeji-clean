@@ -25,6 +25,21 @@ class ConfigStorageTest {
     private fun open(move: () -> Boolean) = migrations.open(ConfigStorage.PREFS_CONFIG, current::get, { true }, move)
 
     @Test
+    fun acceptsOnlyStatusFromCurrentBuildAndBoot() {
+        val boot = 100_000L
+        val report = mapOf(
+            "boot" to boot, "versionCode" to BuildConfig.VERSION_CODE,
+            "build" to BuildConfig.BUILD_TOKEN, "state" to "ready",
+        )
+        assertNull(ConfigStorage.currentStatus(empty, boot))
+        assertNull(ConfigStorage.currentStatus(preferences(report + ("versionCode" to 26)), boot))
+        assertNull(ConfigStorage.currentStatus(preferences(report + ("build" to "other")), boot))
+        assertNull(ConfigStorage.currentStatus(preferences(report), boot + 10_000))
+        assertEquals("ready", ConfigStorage.currentStatus(preferences(report), boot - 9_999))
+        assertEquals("blocked", ConfigStorage.currentStatus(preferences(report + ("state" to "blocked")), boot))
+    }
+
+    @Test
     fun retriesFailedAndThrowingMovesButSkipsCompletedMigration() {
         val move = {
             when (attempts.incrementAndGet()) {

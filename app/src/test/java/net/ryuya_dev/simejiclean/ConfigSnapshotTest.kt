@@ -26,6 +26,23 @@ class ConfigSnapshotTest {
     }
 
     @Test
+    fun statusRefreshThrottlesBothRoutesWithoutChangingConfiguration() {
+        writable = true
+        val config = ConfigSnapshot(false, true, 42L)
+        assertTrue(config.publish(preferences))
+        val refresh = StatusRefresh()
+        var notifications = 0
+        refresh.request(0, preferences) { notifications++ }
+        refresh.request(1_999, preferences) { notifications++ }
+        assertEquals(1, notifications)
+        assertEquals(0L, values[ConfigSnapshot.PING_KEY])
+        refresh.request(2_000, preferences) { notifications++ }
+        assertEquals(2, notifications)
+        assertEquals(2_000L, values[ConfigSnapshot.PING_KEY])
+        assertEquals(config, ConfigSnapshot.remote(preferences))
+    }
+
+    @Test
     fun remoteSnapshotPreservesDisabledAndProtectionEpoch() {
         assertEquals(ConfigSnapshot(false, true, 1795799999987L), ConfigSnapshot.decode("0:1795799999987"))
         assertEquals(ConfigSnapshot(true, true, 0), ConfigSnapshot.decode("1:0"))

@@ -40,7 +40,7 @@ Memasang APK saja pada perangkat standar tanpa root tidak cukup. Akses root (`su
 3. Muat ulang Simeji dan buka pencarian Play Store. Tidak perlu mulai ulang perangkat atau soft reboot.
 4. Periksa kartu status di Simeji Clean dan pastikan panel iklan putih tidak lagi muncul di atas papan ketik.
 
-Jika pengaturan belum tersedia tepat setelah pemasangan atau pembaruan, buka ulang Simeji Clean lalu tampilkan papan ketik kembali; modul mencoba memuat ulang pengaturan saat input dimulai.
+Setelah pemasangan atau pembaruan, buka Simeji Clean untuk meminta status terbaru dari modul yang berjalan di Simeji. Anda dapat memeriksa status tanpa membuka papan ketik.
 
 ## Migrasi dari v0.2.0
 
@@ -68,7 +68,7 @@ Memperbarui Simeji Clean atau Simeji otomatis mengatur ulang perlindungan crash.
 
 ## Pengembangan dan lisensi
 
-**0.2.18** (`versionCode 26`) — Aplikasi, pengujian unit, dan alat analisis APK telah sepenuhnya dimigrasikan ke Kotlin.
+**0.2.19** (`versionCode 27`) — Memperbaiki masalah yang membuat status hook tetap belum terkonfirmasi hingga papan ketik dibuka.
 
 APK rilis hanya menargetkan ABI `arm64-v8a` dan memakai R8 untuk mengecilkan kode serta sumber daya. Build menggunakan `localeFilters` untuk mempertahankan 10 bahasa yang didukung saja (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) dan mengecualikan metadata tak perlu, guna mengurangi ukuran APK dan pemakaian memori DEX di proses Simeji.
 

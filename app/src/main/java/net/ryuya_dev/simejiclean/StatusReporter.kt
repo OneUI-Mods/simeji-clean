@@ -9,15 +9,21 @@ internal class StatusReporter(private val worker: ExecutorService, private val s
         private set
     private var delivered: String? = null
     private var running = false
+    private var resendRequested = false
     private var closed = false
     @Volatile private var retryAt = 0L
 
     @Synchronized
-    fun report(state: String) {
+    fun report(state: String, force: Boolean = false) {
         if (closed) return
         if (state != latest) {
             latest = state
             retryAt = 0
+        }
+        if (force) {
+            delivered = null
+            retryAt = 0
+            resendRequested = true
         }
         if (running || state == delivered || (retryAt != 0L && System.nanoTime() < retryAt)) return
         running = true
@@ -26,6 +32,14 @@ internal class StatusReporter(private val worker: ExecutorService, private val s
         } catch (_: RuntimeException) {
             running = false
             retryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        }
+    }
+
+    /** 送信中の要求は次の送信開始まで保持し、同時に届いた要求は一件にまとめる。 */
+    fun resend() {
+        synchronized(this) {
+            if (closed) return
+            latest?.let { report(it, force = true) }
         }
     }
 
@@ -40,6 +54,7 @@ internal class StatusReporter(private val worker: ExecutorService, private val s
     private fun drain() {
         while (true) {
             val state = synchronized(this) {
+                resendRequested = false
                 latest?.takeUnless { it == delivered } ?: run {
                     running = false
                     return
@@ -47,8 +62,9 @@ internal class StatusReporter(private val worker: ExecutorService, private val s
             }
             val success = runCatching { send(state) }.getOrDefault(false)
             synchronized(this) {
-                if (success) delivered = state
-                if (state == latest) {
+                // 送信開始後に再要求された場合、今回の成功でも送信済みに戻さない。
+                if (success && !resendRequested) delivered = state
+                if (state == latest && !resendRequested) {
                     retryAt = if (success) 0 else System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
                     running = false
                     return

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.19
+
+- Refresh the status card when Simeji Clean opens after installation or an update. A running hook can now report its latest state before the keyboard is shown.
+- Request the report through Vector and the configuration provider. Preserve the last ad-blocking, unsupported or crash protection result and retry requests that arrive during delivery.
+
 ## 0.2.18
 
 - Add an independent, default-on switch for private input and non-owner profiles. Keep local conversion while suppressing supported learning, history and cloud conversion paths.

@@ -8,8 +8,10 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import io.github.libxposed.service.XposedService
@@ -21,6 +23,7 @@ class SimejiCleanApplication : Application() {
     private val retryLocal = Runnable { pendingLocal?.let { storeLocal(it, true) } }
     private var remote: SharedPreferences? = null
     private var service: XposedService? = null
+    private val statusRefresh = StatusRefresh()
 
     companion object {
         fun isMaterialYouSupported() = DynamicColors.isDynamicColorAvailable()
@@ -89,15 +92,43 @@ class SimejiCleanApplication : Application() {
             }
             remote = preferences
             if (mirrorRemote(saved)) Log.i("SimejiClean", "CONFIG_SYNCED vector")
+            if (localStatus() == null) requestStatusRefresh()
         } catch (error: RuntimeException) {
             Log.w("SimejiClean", "Could not connect to Vector preferences", error)
         }
     }
 
     private fun localConfig() = ConfigStorage.config(this)
-    internal fun localStatus() = ConfigStorage.status(this)
+    internal fun localStatus() = ConfigStorage.currentStatus(
+        ConfigStorage.status(this), System.currentTimeMillis() - SystemClock.elapsedRealtime(),
+    )
     internal fun currentConfig() = pendingLocal ?: ConfigSnapshot.local(localConfig())
     internal fun isSyncPending(config: ConfigSnapshot) = config == pendingLocal
+
+    internal fun requestStatusRefresh() {
+        try {
+            statusRefresh.request(SystemClock.elapsedRealtime(), remote, ::notifyStatusRequest)
+        } catch (error: RuntimeException) {
+            Log.w("SimejiClean", "Could not request status from Vector", error)
+        }
+    }
+
+    private fun notifyStatusRequest() {
+        // 通常インストールでも Simeji から当アプリを参照できるようにする。
+        try {
+            grantUriPermission(ConfigProvider.HOST, ConfigProvider.STATUS_URI, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (error: RuntimeException) {
+            Log.w("SimejiClean", "Could not grant status URI to Simeji", error)
+        }
+        notifyConfigChanged()
+        // 可視性がなく監視を登録できなかった場合だけ、起動済みのプロセスが受信する。
+        try {
+            sendBroadcast(Intent(ConfigProvider.REQUEST_STATUS).setPackage(ConfigProvider.HOST)
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY))
+        } catch (error: RuntimeException) {
+            Log.w("SimejiClean", "Could not notify waiting hook", error)
+        }
+    }
 
     internal fun retrySync() {
         if (pendingLocal != null) retryLocal.run()
@@ -142,5 +173,29 @@ class SimejiCleanApplication : Application() {
         } catch (error: RuntimeException) {
             Log.w("SimejiClean", "Could not notify configuration change", error)
         }
+    }
+}
+
+/** 画面表示と接続通知はメインスレッドで受け、同じ要求を各経路へ一度だけ送る。 */
+internal class StatusRefresh {
+    private var nextRequestAt = 0L
+    private var pendingRemote = false
+
+    fun request(now: Long, remote: SharedPreferences?, notifyProvider: () -> Unit) {
+        if (now >= nextRequestAt) {
+            nextRequestAt = now + COOLDOWN_MS
+            pendingRemote = true
+            notifyProvider()
+        }
+        // 画面が先に開いた場合、待機時間内でも初回接続時に未送信分を届ける。
+        if (pendingRemote && remote != null) {
+            pendingRemote = false
+            nextRequestAt = now + COOLDOWN_MS
+            remote.edit { putLong(ConfigSnapshot.PING_KEY, now) }
+        }
+    }
+
+    private companion object {
+        const val COOLDOWN_MS = 2_000L
     }
 }

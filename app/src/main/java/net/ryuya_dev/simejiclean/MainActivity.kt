@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -35,7 +34,6 @@ import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
@@ -242,15 +240,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus(config: ConfigSnapshot) {
-        val report = app.localStatus()
-        val boot = System.currentTimeMillis() - SystemClock.elapsedRealtime()
-        val current = abs(report.getLong("boot", 0) - boot) < 10_000 &&
-            report.getInt("versionCode", -1) == BuildConfig.VERSION_CODE &&
-            report.getString("build", "") == BuildConfig.BUILD_TOKEN
-        val state = when {
-            !config.active -> "off"
-            current -> report.getString("state", "pending")
-            else -> "pending"
+        val state = if (!config.active) "off" else app.localStatus() ?: run {
+            app.requestStatusRefresh()
+            "pending"
         }
         status.setText(when (state) {
             "ready" -> R.string.ready

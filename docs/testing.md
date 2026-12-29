@@ -1,5 +1,15 @@
 # 検証記録
 
+## 0.2.19 の状態再送（Android 14 エミュレーター）
+
+Simeji と同じパッケージ名のテストアプリを別 UID で動かし、フック導入済みの状態を模擬しました。状態の送信にはデバッグ版の `HookEntry` と `StatusReporter`、受信と表示には同じビルドの `ConfigProvider` と `MainActivity` を使いました。
+
+- 初回起動前と、旧ビルドの報告が残る上書き更新後に、テストアプリから Provider が見えない状態を確認しました。Simeji Clean を開くと設定の監視を開始し、現ビルドの「準備完了」を表示しました。
+- Provider 監視中に Simeji Clean のテストデータを消して強制停止し、`blocked` の送信を試みました。停止は解除されず、アプリを開くと「広告パネルを非表示にしました」を表示しました。
+- Vector の代わりにテスト用の SharedPreferences で `status_ping` を遅らせて通知しました。画面を開いたまま「フック未確認」から「準備完了」または「広告パネルを非表示にしました」に変わり、前後とも `mInputShown=false` でした。
+
+実際の Simeji へのフック導入、Vector のサービス接続とホットリロード、実機での広告非表示はこの試験の対象外です。
+
 ## 解析元
 
 2026-10-18、Galaxy SM-S948Q / Android 16、Vector 2.2 / API 102、Simeji 23.6.1 / versionCode 966。

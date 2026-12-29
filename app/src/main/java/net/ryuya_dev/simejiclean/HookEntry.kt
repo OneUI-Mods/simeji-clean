@@ -2,8 +2,11 @@ package net.ryuya_dev.simejiclean
 
 import android.app.ActivityManager
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -19,6 +22,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.inputmethod.EditorInfo
+import androidx.core.content.ContextCompat
 import dev.ryuya.xposedkit.AutoDeoptSession
 import dev.ryuya.xposedkit.HookTransaction
 import dev.ryuya.xposedkit.HotReloadGate
@@ -35,12 +39,12 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-open class HookEntry : XposedModule() {
+open class HookEntry internal constructor(reporter: StatusReporter? = null) : XposedModule() {
     internal val hotReloadGate = HotReloadGate()
     internal val crashGuard = SimejiCrashGuard()
     internal val inputHooks = HookTransaction()
     internal val discoveryExecutor = createExecutor("SimejiCleanDiscovery")
-    internal val statusReporter = StatusReporter(createExecutor("SimejiCleanStatus"), ::sendStatus)
+    internal val statusReporter = reporter ?: StatusReporter(createExecutor("SimejiCleanStatus"), ::sendStatus)
     private val refreshQueued = AtomicBoolean()
     @Volatile private var adsEnabled = false
     @Volatile private var privateNoLearnEnabled = false
@@ -61,11 +65,15 @@ open class HookEntry : XposedModule() {
     private var deoptSession: AutoDeoptSession? = null
     private var deoptimizer: ModernHook.Deoptimizer? = null
     private var observer: ContentObserver? = null
+    private var waitingReceiver: BroadcastReceiver? = null
     private lateinit var main: Handler
-    internal var remote: SharedPreferences? = null
+    private var remote: SharedPreferences? = null
     private var startupRecord: SharedPreferences? = null
     private val remoteChanges = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == ConfigSnapshot.KEY) requestRefresh()
+        when (key) {
+            ConfigSnapshot.PING_KEY -> onStatusRequest()
+            null, ConfigSnapshot.KEY -> requestRefresh()
+        }
     }
     private var epoch = 0L
     @Volatile private var ime = WeakReference<InputMethodService>(null)
@@ -215,8 +223,12 @@ open class HookEntry : XposedModule() {
         scanning = false
         adsEnabled = false
         privateNoLearnEnabled = false
-        detachRemote()
-        detachObserver()
+        // 保護中・非対応でも状態の再要求だけは受け取る。世代交代時は監視も解除する。
+        if (hotReload) {
+            detachRemote()
+            detachObserver()
+            detachWaitingReceiver()
+        }
         if (::main.isInitialized) cancelSafely { main.removeCallbacksAndMessages(null) }
         discoveryExecutor.queue.clear()
         discoveryExecutor.shutdown()
@@ -241,10 +253,14 @@ open class HookEntry : XposedModule() {
         stopResources(false)
         startupRecord?.let { cancelSafely { it.edit().putBoolean("hooks_active", false).commit() } }
         cancelSafely(crashGuard::finishAttempt)
+        // 入力サービスの初期化中に失敗した場合は、設定の監視がまだ始まっていない。
+        if (remote == null && observer == null && ::main.isInitialized) {
+            context?.let { host -> cancelSafely { waitForCompanion(host) } }
+        }
         try {
             report(if (protectedMode) "protected" else "unsupported")
         } finally {
-            statusReporter.close(false)
+            if (remote == null && observer == null && waitingReceiver == null) statusReporter.close(false)
         }
     }
 
@@ -258,6 +274,28 @@ open class HookEntry : XposedModule() {
         val current = observer ?: return
         observer = null
         cancelSafely { context?.contentResolver?.unregisterContentObserver(current) }
+    }
+
+    /** 初回起動前は Provider 自体が見えず、監視の登録も拒否されることがある。 */
+    private fun waitForCompanion(host: Context) {
+        if (waitingReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != ConfigProvider.REQUEST_STATUS) return
+                if (protectedMode || failed) onStatusRequest() else requestRefresh()
+            }
+        }
+        ContextCompat.registerReceiver(
+            host, receiver, IntentFilter(ConfigProvider.REQUEST_STATUS),
+            ConfigProvider.REQUEST_PERMISSION, main, ContextCompat.RECEIVER_EXPORTED,
+        )
+        waitingReceiver = receiver
+    }
+
+    private fun detachWaitingReceiver() {
+        val current = waitingReceiver ?: return
+        waitingReceiver = null
+        cancelSafely { context?.unregisterReceiver(current) }
     }
 
     protected fun restoreInputMethod(service: InputMethodService?, originalLearning: Boolean? = null) {
@@ -474,6 +512,12 @@ open class HookEntry : XposedModule() {
         false
     }
 
+    private fun onStatusRequest() {
+        if (retired || hotReloadGate.isRetired) return
+        if (installed || protectedMode || failed) statusReporter.resend()
+        if (!stopped() && !scanning && (!installed || configUnavailable)) requestRefresh()
+    }
+
     private fun requestRefresh() {
         if (stopped() || !refreshQueued.compareAndSet(false, true)) return
         try {
@@ -521,20 +565,29 @@ open class HookEntry : XposedModule() {
             if (!usingRemote) log("CONFIG_SOURCE vector")
             usingRemote = true
             detachObserver()
+            detachWaitingReceiver()
             return config
         }
         usingRemote = false
-        val resolver = checkNotNull(context).contentResolver
+        val host = checkNotNull(context)
+        val resolver = host.contentResolver
+        if (!companionAvailable(host)) {
+            waitForCompanion(host)
+            // 判定から受信登録までの間にアプリが開かれた場合は、そのまま取得を進める。
+            check(companionAvailable(host)) { "Companion unavailable" }
+        }
         if (observer == null) {
             val changes = object : ContentObserver(main) {
                 override fun onChange(selfChange: Boolean) {
-                    if (!usingRemote) requestRefresh()
+                    if (usingRemote) return
+                    if (protectedMode || failed) onStatusRequest() else requestRefresh()
                 }
             }
             resolver.registerContentObserver(ConfigProvider.URI, false, changes)
             observer = changes
             log("CONFIG_SOURCE provider")
         }
+        detachWaitingReceiver()
         // 初回もフォールバック時も、監視を登録した後に取得した値だけを採用する。
         val client = checkNotNull(resolver.acquireUnstableContentProviderClient(ConfigProvider.URI))
         client.use {
@@ -559,6 +612,7 @@ open class HookEntry : XposedModule() {
             if (stopped()) return false
             val wasEnabled = adsEnabled
             val privateChanged = privateNoLearnEnabled != config.privateNoLearn
+            val changed = configUnavailable || wasEnabled != config.enabled || privateChanged || epoch != config.epoch
             adsEnabled = config.enabled
             privateNoLearnEnabled = config.privateNoLearn
             epoch = config.epoch
@@ -571,7 +625,11 @@ open class HookEntry : XposedModule() {
                     }
                 }
             }
-            if (installed) reportConfiguration()
+            if (installed) {
+                // 設定が同じなら広告の非表示などの直近の結果を「準備完了」で上書きしない。
+                if (changed) reportConfiguration(force = !remoteProbe)
+                else if (!remoteProbe) statusReporter.resend()
+            }
             true
         } catch (error: Throwable) {
             if (stopped()) return false
@@ -579,7 +637,7 @@ open class HookEntry : XposedModule() {
             adsEnabled = false
             configUnavailable = true
             report("error")
-            log("CONFIG_UNAVAILABLE: open Simeji Clean, then show the keyboard again")
+            log("CONFIG_UNAVAILABLE: open Simeji Clean to retry")
             false
         }
     }
@@ -597,17 +655,18 @@ open class HookEntry : XposedModule() {
         }
     }
 
-    private fun reportConfiguration() = report(if (adsEnabled || privateNoLearnEnabled) "ready" else "off")
+    private fun reportConfiguration(force: Boolean = false) =
+        report(if (adsEnabled || privateNoLearnEnabled) "ready" else "off", force)
 
-    private fun report(state: String) {
-        if (!retired && !hotReloadGate.isRetired) statusReporter.report(state)
+    private fun report(state: String, force: Boolean = false) {
+        if (!retired && !hotReloadGate.isRetired) statusReporter.report(state, force)
     }
 
     private fun sendStatus(state: String): Boolean {
         val host = context ?: return false
         if (retired) return false
         log("STATE $state")
-        if (usingRemote && !companionAvailable(host)) return false
+        if (!companionAvailable(host)) return false
         val data = Bundle().apply {
             putString("state", state)
             putString("build", BuildConfig.BUILD_TOKEN)

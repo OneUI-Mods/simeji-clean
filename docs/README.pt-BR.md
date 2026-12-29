@@ -40,7 +40,7 @@ Apenas instalar o APK em um dispositivo padrão sem root não é suficiente. O a
 3. Recarregue o Simeji e abra a pesquisa da Play Store. Não é preciso reiniciar o dispositivo nem fazer reinicialização suave.
 4. Confira o cartão de status no Simeji Clean e verifique se o painel branco de anúncios não aparece mais acima do teclado.
 
-Se as configurações não estiverem disponíveis logo após a instalação ou atualização, abra o Simeji Clean novamente e exiba o teclado outra vez; o módulo tenta recarregar as configurações ao iniciar a digitação.
+Após a instalação ou atualização, abra o Simeji Clean para consultar o estado atual do módulo em execução no Simeji. Não é preciso abrir o teclado para fazer essa verificação.
 
 ## Migração a partir da v0.2.0
 
@@ -68,7 +68,7 @@ Atualizar o Simeji Clean ou o Simeji redefine automaticamente a proteção contr
 
 ## Desenvolvimento e licença
 
-**0.2.18** (`versionCode 26`) — O aplicativo, os testes unitários e a ferramenta de análise de APK foram totalmente migrados para Kotlin.
+**0.2.19** (`versionCode 27`) — Corrigido um problema que deixava o hook sem confirmação até a abertura do teclado.
 
 O APK de lançamento tem como alvo apenas a ABI `arm64-v8a` e usa R8 para reduzir código e recursos. O build utiliza `localeFilters` para manter apenas os 10 idiomas suportados (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) e exclui metadados desnecessários, reduzindo o tamanho do APK e o uso de memória DEX no processo do Simeji.
 

@@ -40,7 +40,7 @@ Installing the APK alone on a standard unrooted device is insufficient. Simeji C
 3. Reload Simeji and open Play Store search. No device reboot or soft reboot is required.
 4. Check the status card in Simeji Clean and verify that the white ad panel no longer appears above the keyboard.
 
-If the settings are unavailable just after installation or an update, reopen Simeji Clean and bring up the keyboard again. The module retries loading the settings when input starts.
+After installing or updating the module, open Simeji Clean to request the latest status from the module running in Simeji. You can check the status without opening the keyboard.
 
 ## Moving from v0.2.0
 
@@ -68,7 +68,7 @@ Updating Simeji Clean or Simeji automatically resets crash protection. To resume
 
 ## Development and licensing
 
-**0.2.18** (`versionCode 26`) — The app, unit tests and APK inspection tool are written entirely in Kotlin.
+**0.2.19** (`versionCode 27`) — Fixed a bug that left the hook status unconfirmed until the keyboard opened.
 
 The release APK targets only the `arm64-v8a` ABI and uses R8 to shrink code and resources. The build uses `localeFilters` to keep only the 10 supported locales (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) and excludes unnecessary metadata. These optimizations reduce APK size and DEX memory use in the Simeji process.
 
