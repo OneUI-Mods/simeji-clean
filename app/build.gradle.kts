@@ -33,8 +33,8 @@ android {
         applicationId = "net.ryuya_dev.simejiclean"
         minSdk = 31
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.2.17"
+        versionCode = 26
+        versionName = "0.2.18"
         buildDigest.update("versionCode=$versionCode\nversionName=$versionName\n".toByteArray())
         val buildToken = buildDigest.digest().joinToString("") { "%02x".format(it) }.take(20)
         buildConfigField("String", "BUILD_TOKEN", "\"$buildToken\"")

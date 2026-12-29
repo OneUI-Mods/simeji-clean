@@ -1,8 +1,10 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Oculta los avisos promocionales de Simeji y el panel publicitario en la búsqueda de Google Play. Requiere Xposed API 102.</string>
+<string name="description">Oculta los anuncios de Simeji y pausa el aprendizaje en la escritura privada y para otros usuarios. Requiere Xposed API 102.</string>
 <string name="enabled">Ocultar promociones</string>
 <string name="scope">Los avisos de campañas se bloquean al abrir el teclado. El panel de búsqueda se bloquea en Google Play.</string>
+<string name="private_no_learn">Pausar el aprendizaje en la escritura privada y para otros usuarios</string>
+<string name="private_no_learn_scope">En los campos que solicitan desactivar el aprendizaje y en los perfiles distintos del usuario 0, como Carpeta Segura y el perfil de trabajo, Simeji detiene el aprendizaje, el registro del historial y la conversión en la nube. La conversión local sigue disponible.</string>
 <string name="pending">Hook no confirmado</string>
 <string name="pending_note">Activa este módulo en Vector, selecciona solo Simeji y luego recarga Simeji.</string>
 <string name="ready">Listo</string>

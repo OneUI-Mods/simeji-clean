@@ -11,6 +11,7 @@ Android 12 or later (`minSdk 31`) · Targets Android 16 (`targetSdk 36`) · `arm
 ## Features
 
 - Use the **Hide promotions** switch to turn filtering on or off. Vector saves the setting, and Simeji applies it automatically even when Simeji Clean is closed.
+- **Pause learning for private input and secondary users** — Enabled by default and independent of ad filtering. In fields that request no learning and in profiles other than user 0, including Secure Folder and work profiles, Simeji skips learning, history updates and cloud conversion. On-device conversion stays available.
 - The status card uses an icon and a message to show when the module is ready, an ad was blocked, the hook is unconfirmed, the Simeji version is unsupported, or crash protection is active.
 - **Reload Simeji** restarts only Simeji. If Simeji was active, it becomes active again after the restart. If another keyboard was selected, it stays selected.
 - All screens share a Material 3 color scheme that follows the system light or dark mode. On supported devices, turn on **Material You** in the app to apply dynamic colors based on your wallpaper. The standard blue theme is used when the switch is off or the device does not support dynamic colors.
@@ -51,7 +52,7 @@ Starting with v0.2.1, the application ID is `net.ryuya_dev.simejiclean`, the sam
 
 ## Disabling and recovery
 
-To stop filtering, turn off **Hide promotions**. You can also disable the module in Vector and reload Simeji. The module leaves system partitions, the Simeji APK, and existing ad settings unchanged.
+Turn both switches off to disable both features. You can also disable the module in Vector and reload Simeji. The module leaves system partitions, the Simeji APK, and existing ad settings unchanged.
 
 Crash protection (`StartupGuard`) checks the previous process, timing, exit reason, and importance to identify Java or native crashes during hook initialization or operation. Three consecutive qualifying crashes in a short period pause hooks on the next launch. Ordinary force-stops and handled discovery failures do not count. This protection cannot prevent all system-wide boot loops.
 
@@ -60,12 +61,14 @@ Updating Simeji Clean or Simeji automatically resets crash protection. To resume
 ## Compatibility, limitations, and privacy
 
 - **Dynamic analysis** — `PopupDiscovery` uses dexlib2 (`org.smali:dexlib2:2.5.2`) to identify hook targets in Simeji’s APK from layout references, types, code patterns, and call relationships. It reuses cached results for the same APK and repeats the analysis after an update.
-- **Compatibility** — If the evidence is insufficient or multiple candidates remain, the module leaves the affected popup to Simeji’s default behavior. It also falls back to default behavior when settings are unavailable. Compatibility with every future update is not guaranteed.
+- **Compatibility** — Protection starts after settings load and hooks are installed. If a Simeji update changes an optional target such as symbol history or cloud conversion, that operation may continue normally.
 - **Startup** — Device-encrypted (DE) storage keeps `ConfigStorage` settings and status, the `PopupDiscovery` cache, and `StartupGuard` protection state available before the first unlock after a reboot (Direct Boot).
 - **Process scope** — Hooks run only in Simeji’s keyboard (IME) process. The module detaches immediately from non-IME helper processes and unrelated packages.
-- **Privacy** — The module identifies the Play Store solely by the package name of the app receiving input. It never collects or logs typed text or conversion suggestions. It does not block network traffic or request network permission.
+- **Privacy** — The module checks the app package for Google Play and uses IME flags and user information to detect private input. It records no text or suggestions. It skips supported cloud conversion requests without filtering all network traffic or requesting network permission.
 
 ## Development and licensing
+
+**0.2.18** (`versionCode 26`) — The app, unit tests and APK inspection tool are written entirely in Kotlin.
 
 The release APK targets only the `arm64-v8a` ABI and uses R8 to shrink code and resources. The build uses `localeFilters` to keep only the 10 supported locales (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) and excludes unnecessary metadata. These optimizations reduce APK size and DEX memory use in the Simeji process.
 

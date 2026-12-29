@@ -12,7 +12,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 
-/** Java 側からもゲートを通してフック全体を実行する。 */
+/** 世代ごとのゲートを通してフック全体を実行する。 */
 @Throws(Throwable::class)
 fun invokeWithHotReloadGate(
     gate: HotReloadGate,
@@ -52,7 +52,7 @@ class LiveHookEntry : HookEntry() {
             val keyboard = state.getOrNull(2) as? InputMethodService
             handedOff = Handler(Looper.getMainLooper()).post {
                 try {
-                    restoreInputMethod(keyboard)
+                    restoreInputMethod(keyboard, state.getOrNull(3) as? Boolean)
                     bootstrap(context, loader, context.applicationInfo) { installedSuccess ->
                         pendingOldHooks.unhookAll()
                         if (installedSuccess) {

@@ -1,5 +1,7 @@
 # Dependency license inventory
 
+The Kotlin migration and private input controls in 0.2.18 use the existing runtime dependencies.
+
 `components.tsv` records each resolved runtime artifact (including transitives) and the compile-only Xposed API. The build compares it with Gradle's resolved artifact coordinates and fails for additions, removed dependencies, or changed versions until the inventory is reviewed. Full texts are packaged into the in-app license viewer.
 
 Sources used for review:

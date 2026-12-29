@@ -11,6 +11,7 @@ Android 12 veya üzeri (`minSdk 31`) · Hedef Android 16 (`targetSdk 36`) · `ar
 ## Özellikler
 
 - Filtrelemeyi açıp kapatmak için **Tanıtımları gizle** anahtarını kullanın. Ayar Vector tarafından saklanır ve Simeji Clean kapalıyken bile Simeji’ye otomatik olarak uygulanır.
+- **Gizli girişlerde ve diğer kullanıcılarda öğrenmeyi duraklat** — Varsayılan olarak açıktır ve reklam filtresinden bağımsızdır. Öğrenmeyi kapatmayı isteyen alanlarda ve Güvenli Klasör ile iş profili dahil 0 numaralı kullanıcı dışındaki profillerde öğrenme, geçmiş kaydı ve bulutta dönüştürme durdurulur. Cihazda dönüştürme kullanılabilir.
 - Durum kartı; modülün hazır olduğunu, bir reklamın engellendiğini, kancanın doğrulanmadığını, Simeji sürümünün desteklenmediğini veya çökme korumasının etkin olduğunu simge ve mesajla gösterir.
 - **Simeji’yi yeniden yükle** düğmesi yalnızca Simeji’yi yeniden başlatır. Etkin klavye Simeji ise yeniden başlatma sonrası yeniden etkinleşir; başka bir klavye seçiliyse seçim değişmez.
 - Tüm ekranlar sistemin açık/koyu modunu izleyen ortak bir Material 3 renk şeması kullanır. Desteklenen cihazlarda uygulama içinde **Material You** açıldığında duvar kağıdına göre dinamik renkler uygulanır; kapalıyken veya desteklenmeyen cihazlarda standart mavi tema kullanılır.
@@ -51,7 +52,7 @@ v0.2.1 itibarıyla uygulama kimliği, v0.1.x serisindekiyle aynı şekilde `net.
 
 ## Devre dışı bırakma ve kurtarma
 
-Filtrelemeyi durdurmak için **Tanıtımları gizle** anahtarını kapatın veya Vector’da modülü devre dışı bırakıp Simeji’yi yeniden yükleyin. Modül sistem bölümlerini, Simeji APK’sını veya mevcut reklam ayarlarını değiştirmez.
+İki özelliği de durdurmak için her iki anahtarı kapatın. İsterseniz Vector’da modülü devre dışı bırakıp Simeji’yi yeniden yükleyin. Modül sistem bölümlerini, Simeji APK’sını veya mevcut reklam ayarlarını değiştirmez.
 
 Çökme koruması (`StartupGuard`), kanca başlatma veya çalışma sırasındaki Java/yerel çökmeleri tespit etmek için önceki süreci, zamanlamayı, çıkış nedenini ve önem düzeyini kontrol eder. Kısa sürede arka arkaya 3 uygun çökme gerçekleşirse bir sonraki başlatmada kancalar duraklatılır. Olağan zorla durdurmalar ve desteklenmeyen sürümlerdeki yakalanmış analiz başarısızlıkları sayılmaz. Bu koruma sistem genelindeki tüm önyükleme döngülerini önlemeyi garanti edemez.
 
@@ -60,12 +61,14 @@ Simeji Clean veya Simeji güncellendiğinde çökme koruması otomatik olarak s�
 ## Uyumluluk, sınırlamalar ve gizlilik
 
 - **Dinamik analiz** — `PopupDiscovery`, Simeji APK’sındaki kanca hedeflerini yerleşim referansları, türler, kod kalıpları ve çağrı ilişkilerinden belirlemek için dexlib2 (`org.smali:dexlib2:2.5.2`) kullanır. Aynı APK için önbelleği yeniden kullanır ve güncelleme sonrası yeniden analiz eder.
-- **Uyumluluk** — Kanıt yetersizse veya birden fazla aday kalırsa modül ilgili pencereyi Simeji’nin varsayılan davranışına bırakır; ayarlara ulaşılamadığında da varsayılan davranışa döner. Gelecekteki tüm güncellemelerle uyumluluk garanti edilmez.
+- **Uyumluluk** — Koruma, ayarlar yüklendikten ve kancalar kurulduktan sonra başlar. Simeji güncellemesi simge geçmişi veya bulutta dönüştürme gibi isteğe bağlı bir hedefi değiştirirse ilgili işlev normal şekilde devam edebilir.
 - **Başlangıç** — Cihaz şifrelemeli (DE) depolama, yeniden başlatma sonrası ilk kilit açılmadan önce (Direct Boot) `ConfigStorage` ayar ve durumunu, `PopupDiscovery` önbelleğini ve `StartupGuard` koruma durumunu erişilebilir tutar.
 - **Süreç kapsamı** — Kancalar yalnızca Simeji’nin klavye (IME) ana sürecinde çalışır; IME dışı yardımcı süreçlerden ve ilgisiz paketlerden anında ayrılır.
-- **Gizlilik** — Play Store yalnızca giriş alan uygulamanın paket adına göre tanımlanır. Yazılan metinler veya dönüştürme önerileri asla toplanmaz ya da kaydedilmez; ağ trafiği engellenmez ve ağ izni istenmez.
+- **Gizlilik** — Modül Play Store’u paket adına, gizli girişi ise IME bayraklarına ve kullanıcı bilgilerine göre tanır. Metin ve öneriler kaydedilmez. Desteklenen bulut dönüştürme istekleri atlanır. Tüm ağ trafiği filtrelenmez ve ağ izni istenmez.
 
 ## Geliştirme ve lisans
+
+**0.2.18** (`versionCode 26`) — Uygulama, birim testleri ve APK inceleme aracı tamamen Kotlin’e taşındı.
 
 Yayın APK’sı yalnızca `arm64-v8a` ABI’sini hedefler ve kod ile kaynakları küçültmek için R8 kullanır. Derleme, `localeFilters` ile yalnızca desteklenen 10 dili (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) tutar ve gereksiz meta verileri dışarıda bırakarak APK boyutunu ve Simeji sürecindeki DEX bellek kullanımını azaltır.
 

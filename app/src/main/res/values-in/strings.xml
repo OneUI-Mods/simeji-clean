@@ -1,8 +1,10 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Menyembunyikan pop-up promosi Simeji dan panel iklan di pencarian Google Play. Memerlukan Xposed API 102.</string>
+<string name="description">Sembunyikan iklan Simeji dan jeda pembelajaran untuk input pribadi dan pengguna lain. Memerlukan Xposed API 102.</string>
 <string name="enabled">Sembunyikan promosi</string>
 <string name="scope">Pop-up kampanye diblokir saat papan ketik dibuka. Panel pencarian diblokir di Google Play.</string>
+<string name="private_no_learn">Jeda pembelajaran untuk input pribadi dan pengguna lain</string>
+<string name="private_no_learn_scope">Di kolom yang meminta agar input tidak dipelajari dan di profil selain pengguna 0, termasuk Folder Aman dan profil kerja, Simeji menghentikan pembelajaran, pencatatan riwayat, dan konversi cloud. Konversi di perangkat tetap tersedia.</string>
 <string name="pending">Hook belum dikonfirmasi</string>
 <string name="pending_note">Aktifkan modul ini di Vector, pilih hanya Simeji, lalu muat ulang Simeji.</string>
 <string name="ready">Siap</string>

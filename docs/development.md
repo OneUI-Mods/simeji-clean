@@ -7,14 +7,14 @@
 JDK 27、Android SDK 37.2、Gradle Wrapperを使用します。
 
 ```sh
-./gradlew :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
+./gradlew --no-daemon :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
 ```
 
 鍵のない通常のビルド・CIは未署名release APKを作ります。公開するAPKはdebug版ではなく、リポジトリ外の専用鍵で署名します。
 
 ```sh
 SIMEJI_CLEAN_SIGNING_PROPERTIES=/absolute/path/to/private-signing.properties \
-  ./gradlew :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
+  ./gradlew --no-daemon :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
 ```
 
 propertiesには`storeFile`、`storePassword`、`keyAlias`、`keyPassword`を指定します。鍵・設定ファイル・端末APK・逆コンパイル結果・画面・私用ログはGitへ追加しません。依存関係とライセンス一覧が一致しなければビルドを停止します。
@@ -34,13 +34,23 @@ Simeji 23.6.1で、白いPR一覧は`jp.baidu.simeji.ad.sug.pop.SugPopup`。`lay
 - nativeのキャンセル定数、クラス指定の終了処理、単一インスタンスの取得処理も型と実際の呼び出しから特定します。
 - 判定メソッドの直接の呼び出し元をDEXで列挙し、実メソッドをdeoptimizeします。候補重複・呼び出し元なし・過大な候補集合は拒否します。
 - 元のクラス名、メソッド名、フィールド名は検出結果です。固定名の失敗後に似たビューを一律に隠す処理はありません。
-- baseとDEXを含むsplit APKが対象。APKの場所・サイズ・更新時刻・DEXエントリCRC／サイズ・リソースID・スキーマからキャッシュキーを作ります。ZIPの列挙とキャッシュ検証は探索スレッドで行い、キーが変われば同じZIPから再検索します。検索広告とキャンペーンの呼び出し元は一度の命令走査で集め、キャッシュから戻す場合もreflectionの構造を照合します。
+- baseとDEXを含むsplit APKが対象。APKの場所・サイズ・更新時刻・DEXエントリCRC／サイズ・リソースID・スキーマからキャッシュキーを作ります。ZIPの列挙とキャッシュ検証は探索スレッドで行い、キーが変われば同じZIPから再検索します。検索広告・キャンペーン・記号履歴の呼び出し元は一度の命令走査で集め、キャッシュから戻す場合もreflectionの構造を照合します。
 
-`DexPopupDiscovery`はAndroidに依存しない解析器、`PopupDiscovery`は端末Resources・キャッシュ・reflectionとの接続です。`tools/InspectApk.java`で手元のAPKをオフライン検査できます。Samsung/Simejiの逆コンパイル結果そのものは含みません。
+`DexPopupDiscovery`はAndroidに依存しない解析器、`PopupDiscovery`は端末Resources・キャッシュ・reflectionとの接続です。`tools/InspectApk.kt`で手元のAPKをオフライン検査できます。Samsung/Simejiの逆コンパイル結果そのものは含みません。
+
+## 学習と履歴の制御（0.2.18）
+
+アプリ、単体テスト、オフライン検査ツールは Kotlin で実装しています。新形式の Vector 設定は `広告:学習停止:保護解除世代` です。旧形式の学習停止はオンとして扱います。設定を両方オフにすると状態が `off` になります。
+
+`PrivateInputPolicy` は `IME_FLAG_NO_PERSONALIZED_LEARNING`、IME 自身とバインド先の UID を評価します。参照できる場合は `EditorInfo.targetInputMethodUser` も使います。この非公開フィールドは OS の制限により参照できないことがあります。入力種別や変換器の有効状態は変更しません。
+
+`PrivateLearningHooks` は入力開始時と設定変更時に学習可否とネイティブ環境を同期し、変換後の学習・辞書履歴・クラウド変換・統計・音声学習・再ランキングを制御します。入力終了時には直前語と一時的な文脈を消去し、通常の学習設定を復元します。既存のユーザー辞書や学習データは削除しません。
+
+探索キャッシュのスキーマは 4 です。記号履歴の追加・削除は同じ引数を持つため、削除用の2つの文字列と呼び出し関係を使います。両方を呼ぶクラスでは文字列が揃う呼び出し元メソッドを優先します。曖昧な場合は記号履歴だけを見送ります。手元の Simeji 23.6.1 と 23.8 の APK で追加側と呼び出し元2件を静的に確認しました。実機の入力や通信の検証は別途必要です。
 
 ## 設定と安全性
 
-設定Providerはモジュール自身かSimejiのUIDだけが利用できます。入力文字列・InputConnection・候補文字列を取得せず、入力先のパッケージ名だけを参照します。Vectorの設定変更リスナーを優先し、Providerに切り替える場合はContentObserverを登録してから設定を取得します。入力開始時はキャッシュを使い、設定未取得時やVector再接続が必要な場合のみバックグラウンドで再試行します。
+設定Providerはモジュール自身かSimejiのUIDだけが利用できます。入力文字列・InputConnection・候補文字列を取得せず、入力先のパッケージ名とユーザー情報、IME フラグを参照します。Vectorの設定変更リスナーを優先し、Providerに切り替える場合はContentObserverを登録してから設定を取得します。入力開始時はキャッシュを使い、設定未取得時やVector再接続が必要な場合のみバックグラウンドで再試行します。
 
 新規インストール直後などにProviderを取得できない場合は広告を隠さず、実際の入力開始イベントで再試行します。フック失敗時は状態を表示し、標準の入力処理を続行します。状態報告は最新の一件にまとめて別スレッドから送信し、端末の起動時刻、versionCode、src/main・ビルドスクリプト・版情報から計算したBUILD_TOKENを画面側で照合します。
 

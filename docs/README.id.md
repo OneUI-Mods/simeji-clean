@@ -11,6 +11,7 @@ Android 12 atau lebih baru (`minSdk 31`) · Target Android 16 (`targetSdk 36`) �
 ## Fitur
 
 - Gunakan sakelar **Sembunyikan promosi** untuk menyalakan atau mematikan penyaringan. Pengaturan disimpan oleh Vector dan diterapkan otomatis ke Simeji meski Simeji Clean ditutup.
+- **Jeda pembelajaran untuk input pribadi dan pengguna lain** — Aktif secara default dan terpisah dari filter iklan. Di kolom yang meminta agar input tidak dipelajari dan di profil selain pengguna 0, termasuk Folder Aman dan profil kerja, Simeji menghentikan pembelajaran, pencatatan riwayat, dan konversi cloud. Konversi di perangkat tetap tersedia.
 - Kartu status menampilkan ikon dan pesan untuk menunjukkan modul siap, iklan diblokir, hook belum terkonfirmasi, versi Simeji tidak didukung, atau perlindungan crash sedang aktif.
 - Tombol **Muat ulang Simeji** hanya memulai ulang Simeji. Jika Simeji sedang aktif, Simeji kembali dipilih setelah mulai ulang; jika papan ketik lain sedang dipakai, pilihan tidak berubah.
 - Semua layar memakai skema warna Material 3 yang mengikuti mode terang/gelap sistem. Pada perangkat yang mendukung, aktifkan **Material You** di aplikasi untuk warna dinamis sesuai wallpaper; jika dimatikan atau tidak didukung, tema biru standar digunakan.
@@ -51,7 +52,7 @@ Mulai v0.2.1, ID aplikasi kembali menjadi `net.ryuya_dev.simejiclean` seperti se
 
 ## Menonaktifkan dan pemulihan
 
-Untuk menghentikan penyaringan, matikan **Sembunyikan promosi** atau nonaktifkan modul di Vector lalu muat ulang Simeji. Modul ini tidak mengubah partisi sistem, APK Simeji, maupun pengaturan iklan yang ada.
+Matikan kedua sakelar untuk menghentikan kedua fitur. Atau, nonaktifkan modul di Vector lalu muat ulang Simeji. Modul ini tidak mengubah partisi sistem, APK Simeji, maupun pengaturan iklan yang ada.
 
 Perlindungan crash (`StartupGuard`) memeriksa proses sebelumnya, waktu, alasan keluar, dan tingkat kepentingan untuk mendeteksi crash Java atau native saat inisialisasi atau pengoperasian hook. Tiga crash berurutan dalam waktu singkat akan menjeda hook pada peluncuran berikutnya. Paksa berhenti biasa dan kegagalan penemuan yang tertangani pada versi tak didukung tidak dihitung. Perlindungan ini tidak dapat menjamin pencegahan seluruh boot loop sistem.
 
@@ -60,12 +61,14 @@ Memperbarui Simeji Clean atau Simeji otomatis mengatur ulang perlindungan crash.
 ## Kompatibilitas, batasan, dan privasi
 
 - **Analisis dinamis** — `PopupDiscovery` memakai dexlib2 (`org.smali:dexlib2:2.5.2`) untuk menemukan target hook di APK Simeji dari referensi tata letak, tipe, pola kode, dan relasi pemanggilan. Hasil cache dipakai ulang untuk APK yang sama dan dianalisis ulang setelah pembaruan.
-- **Kompatibilitas** — jika bukti tidak mencukupi atau terdapat banyak kandidat, modul menyerahkan pop-up terkait ke perilaku bawaan Simeji; hal yang sama berlaku saat pengaturan tidak tersedia. Kompatibilitas dengan semua pembaruan mendatang tidak dijamin.
+- **Kompatibilitas** — Perlindungan dimulai setelah pengaturan dimuat dan hook terpasang. Jika pembaruan Simeji mengubah target opsional seperti riwayat simbol atau konversi cloud, fungsi tersebut mungkin tetap berjalan seperti biasa.
 - **Saat mulai** — penyimpanan terenkripsi perangkat (DE) menjaga pengaturan dan status `ConfigStorage`, cache `PopupDiscovery`, serta status `StartupGuard` tetap tersedia sebelum pembukaan kunci pertama setelah mulai ulang (Direct Boot).
 - **Cakupan proses** — hook hanya berjalan di proses papan ketik (IME) utama Simeji dan segera melepas diri dari proses pembantu non-IME maupun paket lain.
-- **Privasi** — modul mengenali Play Store semata-mata dari nama paket aplikasi penerima input. Tidak pernah mengumpulkan atau mencatat teks ketikan maupun saran konversi, tidak memblokir lalu lintas jaringan, dan tidak meminta izin jaringan.
+- **Privasi** — Modul mengenali Play Store melalui nama paket dan input pribadi melalui flag IME serta informasi pengguna. Teks atau saran tidak direkam. Modul melewati permintaan konversi cloud yang didukung tanpa menyaring seluruh lalu lintas atau meminta izin jaringan.
 
 ## Pengembangan dan lisensi
+
+**0.2.18** (`versionCode 26`) — Aplikasi, pengujian unit, dan alat analisis APK telah sepenuhnya dimigrasikan ke Kotlin.
 
 APK rilis hanya menargetkan ABI `arm64-v8a` dan memakai R8 untuk mengecilkan kode serta sumber daya. Build menggunakan `localeFilters` untuk mempertahankan 10 bahasa yang didukung saja (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) dan mengecualikan metadata tak perlu, guna mengurangi ukuran APK dan pemakaian memori DEX di proses Simeji.
 

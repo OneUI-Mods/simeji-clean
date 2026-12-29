@@ -1,8 +1,10 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Simeji tanıtım açılır pencerelerini ve Google Play aramasındaki reklam panelini gizler. Xposed API 102 gerekir.</string>
+<string name="description">Simeji reklamlarını gizler, gizli girişlerde ve diğer kullanıcılarda öğrenmeyi duraklatır. Xposed API 102 gerekir.</string>
 <string name="enabled">Tanıtımları gizle</string>
 <string name="scope">Klavye açıldığında kampanya açılır pencereleri engellenir. Arama paneli Google Play\'de engellenir.</string>
+<string name="private_no_learn">Gizli girişlerde ve diğer kullanıcılarda öğrenmeyi duraklat</string>
+<string name="private_no_learn_scope">Öğrenmeyi kapatmayı isteyen alanlarda ve Güvenli Klasör ile iş profili dahil 0 numaralı kullanıcı dışındaki profillerde öğrenme, geçmiş kaydı ve bulutta dönüştürme durdurulur. Cihazda dönüştürme kullanılabilir.</string>
 <string name="pending">Kanca doğrulanmadı</string>
 <string name="pending_note">Vector\'da bu modülü etkinleştirin, yalnızca Simeji\'yi seçin ve ardından Simeji\'yi yeniden yükleyin.</string>
 <string name="ready">Hazır</string>

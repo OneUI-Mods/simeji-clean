@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.18
+
+- Add an independent, default-on switch for private input and non-owner profiles. Keep local conversion while suppressing supported learning, history and cloud conversion paths.
+- Preserve existing ad settings and crash protection when reading older configuration records.
+- Migrate the app, unit tests and offline APK inspector to Kotlin without adding runtime dependencies.
+
 ## 0.2.1
 
 - Use `net.ryuya_dev.simejiclean` for new releases.

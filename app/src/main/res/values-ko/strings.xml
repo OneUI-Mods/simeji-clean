@@ -1,8 +1,10 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">Simeji 캠페인 팝업과 Google Play 검색 광고 패널을 숨깁니다. Xposed API 102가 필요합니다.</string>
+<string name="description">Simeji 광고를 숨기고 시크릿 입력 및 보조 사용자 환경에서 학습을 중지합니다. Xposed API 102가 필요합니다.</string>
 <string name="enabled">광고 및 캠페인 숨기기</string>
 <string name="scope">키보드를 열 때 나타나는 캠페인과 Google Play 검색 광고에 적용됩니다.</string>
+<string name="private_no_learn">시크릿 입력 및 보조 사용자의 학습 중지</string>
+<string name="private_no_learn_scope">학습 금지를 요청하는 입력란과 보안 폴더, 업무 프로필 등 사용자 0 이외의 프로필에서 학습, 기록 저장 및 클라우드 변환을 중지합니다. 기기 내 변환은 계속 사용할 수 있습니다.</string>
 <string name="pending">후크 미확인</string>
 <string name="pending_note">Vector에서 이 모듈을 켜고 Simeji만 선택한 다음 Simeji를 다시 로드하세요.</string>
 <string name="ready">준비 완료</string>

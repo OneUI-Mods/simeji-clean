@@ -11,6 +11,7 @@ Android 12 o posterior (`minSdk 31`) · Destino Android 16 (`targetSdk 36`) · `
 ## Funciones
 
 - Usa el interruptor **Ocultar promociones** para activar o desactivar el filtrado. Vector guarda la configuración y Simeji la aplica automáticamente incluso con Simeji Clean cerrado.
+- **Pausar el aprendizaje en la escritura privada y para otros usuarios** — Se activa de forma predeterminada y funciona independientemente del filtro de anuncios. En los campos que solicitan desactivar el aprendizaje y en los perfiles distintos del usuario 0, como Carpeta Segura y el perfil de trabajo, Simeji detiene el aprendizaje, el registro del historial y la conversión en la nube. La conversión local sigue disponible.
 - La tarjeta de estado muestra mediante un icono y un mensaje si el módulo está listo, si se bloqueó un anuncio, si el hook no está confirmado, si la versión de Simeji no es compatible o si la protección contra cierres está activa.
 - **Recargar Simeji** reinicia únicamente Simeji. Si Simeji era el teclado activo, vuelve a quedar activo tras el reinicio; si había otro teclado seleccionado, se conserva esa selección.
 - Todas las pantallas comparten un esquema de colores Material 3 que sigue el modo claro u oscuro del sistema. En dispositivos compatibles, activa **Material You** en la app para aplicar colores dinámicos basados en el fondo de pantalla; si está desactivado o no es compatible, se usa el tema azul estándar.
@@ -51,7 +52,7 @@ A partir de v0.2.1, el ID de la aplicación vuelve a ser `net.ryuya_dev.simejicl
 
 ## Desactivación y recuperación
 
-Para detener el filtrado, desactiva **Ocultar promociones** o deshabilita el módulo en Vector y recarga Simeji. El módulo no modifica particiones del sistema, el APK de Simeji ni la configuración publicitaria existente.
+Desactiva ambos interruptores para detener las dos funciones. También puedes deshabilitar el módulo en Vector y recargar Simeji. El módulo no modifica particiones del sistema, el APK de Simeji ni la configuración publicitaria existente.
 
 La protección contra cierres (`StartupGuard`) comprueba el proceso anterior, los tiempos, el motivo de salida y la importancia para detectar cierres Java o nativos durante la inicialización o ejecución de los hooks. Tres cierres consecutivos en un corto periodo pausan los hooks en el siguiente inicio. Las detenciones forzadas normales y los fallos controlados de análisis en versiones no compatibles no se contabilizan. Esta protección no puede garantizar la prevención de todos los bucles de arranque del sistema.
 
@@ -60,12 +61,14 @@ Actualizar Simeji Clean o Simeji restablece automáticamente la protección. Par
 ## Compatibilidad, limitaciones y privacidad
 
 - **Análisis dinámico** — `PopupDiscovery` utiliza dexlib2 (`org.smali:dexlib2:2.5.2`) para identificar los objetivos de hook en el APK de Simeji mediante referencias de diseño, tipos, patrones de código y relaciones de llamada. Reutiliza la caché para el mismo APK y repite el análisis tras una actualización.
-- **Compatibilidad** — Si la evidencia es insuficiente o quedan varios candidatos, el módulo deja el aviso al comportamiento predeterminado de Simeji; también vuelve al comportamiento predeterminado si no hay ajustes disponibles. No se garantiza la compatibilidad con todas las futuras actualizaciones.
+- **Compatibilidad** — La protección comienza al cargar los ajustes e instalar los hooks. Si una actualización de Simeji cambia una función opcional, como el historial de símbolos o la conversión en la nube, esa función podría seguir actuando como de costumbre.
 - **Inicio** — El almacenamiento cifrado del dispositivo (DE) mantiene disponibles los ajustes y el estado de `ConfigStorage`, la caché de `PopupDiscovery` y el estado de `StartupGuard` antes del primer desbloqueo tras reiniciar (Direct Boot).
 - **Alcance de proceso** — Los hooks solo se ejecutan en el proceso principal de teclado (IME) de Simeji y se desacoplan de inmediato de procesos auxiliares no IME y paquetes ajenos.
-- **Privacidad** — El módulo identifica Play Store únicamente por el nombre del paquete de la app que recibe la entrada. Nunca recopila ni registra texto escrito ni sugerencias de conversión, no bloquea el tráfico de red ni solicita permisos de red.
+- **Privacidad** — El módulo identifica Play Store por el nombre del paquete y la entrada privada por las marcas del IME y el usuario. No registra textos ni sugerencias. Omite las solicitudes de conversión en la nube compatibles sin filtrar todo el tráfico ni solicitar permisos de red.
 
 ## Desarrollo y licencia
+
+**0.2.18** (`versionCode 26`) — La aplicación, las pruebas unitarias y la herramienta de análisis de APK se han migrado por completo a Kotlin.
 
 El APK de lanzamiento apunta únicamente a la ABI `arm64-v8a` y utiliza R8 para reducir código y recursos. La compilación emplea `localeFilters` para conservar solo los 10 idiomas compatibles (`en`, `ja`, `ko`, `b+zh+Hans`, `b+zh+Hant`, `ru`, `pt-rBR`, `in`, `tr`, `es`) y excluye metadatos innecesarios, reduciendo el tamaño del APK y el uso de memoria DEX en el proceso de Simeji.
 

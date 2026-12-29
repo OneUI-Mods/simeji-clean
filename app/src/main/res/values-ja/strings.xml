@@ -1,8 +1,10 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">SimejiのキャンペーンポップアップとPlayストア検索時の広告パネルを非表示にします。Xposed API 102が必要です。</string>
+<string name="description">Simejiの広告を非表示にし、シークレット入力やサブユーザーでの学習を停止します。Xposed API 102が必要です。</string>
 <string name="enabled">広告・キャンペーンを非表示</string>
 <string name="scope">キーボードを開いた時のキャンペーンと、Playストアでの検索広告が対象です。</string>
+<string name="private_no_learn">シークレット・サブユーザーの学習を停止</string>
+<string name="private_no_learn_scope">学習を許可しない入力欄や、セキュリティフォルダ・仕事用などユーザー0以外のプロファイルでは、学習・履歴の記録・クラウド変換を停止します。端末内の変換は引き続き使えます。</string>
 <string name="pending">フック未確認</string>
 <string name="pending_note">Vectorでこのモジュールを有効にし、Simejiだけを選んで読み込み直してください。</string>
 <string name="ready">準備完了</string>

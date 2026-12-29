@@ -1,8 +1,10 @@
 <resources>
 <string name="app_name">Simeji Clean</string>
-<string name="description">隐藏 Simeji 活动弹窗和 Google Play 搜索广告面板。需要 Xposed API 102。</string>
+<string name="description">隐藏 Simeji 广告，暂停隐私输入和其他用户的学习功能。需要 Xposed API 102。</string>
 <string name="enabled">隐藏广告和活动</string>
 <string name="scope">隐藏打开键盘时的活动弹窗，以及 Google Play 搜索广告。</string>
+<string name="private_no_learn">在隐私输入和其他用户下暂停学习</string>
+<string name="private_no_learn_scope">在要求禁止学习的输入框和用户 0 以外的配置文件（如安全文件夹和工作资料）中，暂停学习、历史记录写入和云端转换。仍可使用本地转换。</string>
 <string name="pending">尚未确认挂钩</string>
 <string name="pending_note">请在 Vector 中启用此模块，仅选择 Simeji，然后重新加载 Simeji。</string>
 <string name="ready">已就绪</string>
