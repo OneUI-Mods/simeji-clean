@@ -75,3 +75,9 @@ Simeji Clean または Simeji を更新すると保護状態は自動でリセ�
 本アプリは [MIT License](LICENSE) で公開しています。署名鍵と第三者の APK はリポジトリに含めていません。
 
 [開発・解析](docs/development.md) · [ビルド環境](docs/build-environment.md) · [署名済みリリースの作成](docs/releasing.md)
+
+## 開発を応援する
+
+このプロジェクトが役に立ったら、[GitHub Sponsors](https://github.com/sponsors/ryuya0124) で開発を応援していただけるとうれしいです。
+
+[![開発を応援する](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

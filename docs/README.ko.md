@@ -75,3 +75,9 @@ Simeji Clean 또는 Simeji를 업데이트하면 보호 상태가 자동으로 �
 본 앱은 [MIT License](../LICENSE)로 공개됩니다. 서명 키와 서드파티 APK는 저장소에 포함되어 있지 않습니다.
 
 [개발 및 분석](development.md) · [빌드 환경](build-environment.md) · [서명된 릴리스 패키징](releasing.md)
+
+## 개발 후원하기
+
+이 프로젝트가 도움이 되었다면 [GitHub Sponsors](https://github.com/sponsors/ryuya0124)를 통해 개발을 후원해 주세요.
+
+[![개발 후원하기](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

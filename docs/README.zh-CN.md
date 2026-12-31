@@ -75,3 +75,9 @@ Android 12 及以上（`minSdk 31`）· 目标 Android 16（`targetSdk 36`）· 
 本应用基于 [MIT License](../LICENSE) 发布。仓库不包含签名密钥与第三方 APK。
 
 [开发与分析](development.md) · [构建环境](build-environment.md) · [签名发布打包](releasing.md)
+
+## 支持开发
+
+如果这个项目对你有帮助，欢迎通过 [GitHub Sponsors](https://github.com/sponsors/ryuya0124) 支持我的开发工作。
+
+[![支持开发](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

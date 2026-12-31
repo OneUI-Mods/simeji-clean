@@ -75,3 +75,9 @@ APK rilis hanya menargetkan ABI `arm64-v8a` dan memakai R8 untuk mengecilkan kod
 Simeji Clean dirilis di bawah [MIT License](../LICENSE). Kunci penandatanganan dan APK pihak ketiga tidak disertakan dalam repositori.
 
 [Pengembangan dan analisis](development.md) · [Lingkungan build](build-environment.md) · [Pengemasan rilis bertanda tangan](releasing.md)
+
+## Dukung pengembangan
+
+Jika proyek ini bermanfaat bagi Anda, Anda bisa mendukung pengembangannya melalui [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Dukung pengembangan](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

@@ -75,3 +75,9 @@ Android 12 и выше (`minSdk 31`) · Целевая версия Android 16 (
 Simeji Clean распространяется по лицензии [MIT License](../LICENSE). Ключи подписи и сторонние APK в репозиторий не включены.
 
 [Разработка и анализ](development.md) · [Среда сборки](build-environment.md) · [Сборка подписанного релиза](releasing.md)
+
+## Поддержать разработку
+
+Если этот проект вам полезен, вы можете поддержать мою работу через [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Поддержать разработку](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

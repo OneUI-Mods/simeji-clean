@@ -75,3 +75,9 @@ The release APK targets only the `arm64-v8a` ABI and uses R8 to shrink code and 
 Simeji Clean is released under the [MIT License](LICENSE). Signing keys and third-party APKs are not included in the repository.
 
 [Development and analysis](docs/development.md) · [Build environment](docs/build-environment.md) · [Signed release packaging](docs/releasing.md)
+
+## Support development
+
+If this project helps you, consider supporting my work on [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Support development](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)
